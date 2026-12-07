@@ -1,0 +1,72 @@
+; Gravador Estéreo 4.0 · exemplo de configuração
+;
+; O programa grava a configuração de cada usuário em %APPDATA%\GravadorEstereo\config.ini
+; pela tela Ajustes. Para distribuir padrões da empresa, renomeie este arquivo para
+; config.ini e deixe-o ao lado do GravadorEstereo.exe. O config.ini do usuário tem prioridade.
+; Valores sim/nao aceitam também s, 1, true.
+
+[geral]
+; ---------------------------------------------------------------- arquivos
+; Pasta das gravações. Vazio = Documentos\Gravações
+pasta_gravacoes =
+; Qualidade do MP3 por canal, em kbps (24 econômica, 32 normal, 48 alta)
+mp3_kbps = 32
+
+; ------------------------------------------------------------------- áudio
+; Parte do nome do microfone (analista) e da saída (cliente). Vazio = padrão do Windows
+microfone =
+saida =
+; Remove do microfone a voz do cliente que vaza do fone
+limpar_vazamento = sim
+
+; ------------------------------------------------------------------- softphone
+; detectar, chrome, edge, firefox, app ou manual
+modo_softphone = detectar
+; Só para modo app ou detectar: nomes dos programas, separados por vírgula (ex.: softphone.exe)
+apps_ligacao =
+; O softphone mantém o microfone aberto o tempo todo? sim, nao ou vazio (descobrir sozinho)
+segura_microfone =
+
+; ---------------------------------------------------------------- disparos
+; Início automático quando o softphone toca som
+inicio_automatico = sim
+; alta (1 s de som), normal (2 s) ou baixa (3 s de som mais forte)
+sensibilidade = normal
+; Também iniciar quando o softphone abrir o microfone
+iniciar_pelo_microfone = sim
+; Apagar gravações automáticas sem nenhuma fala do analista (toque não atendido)
+descartar_sem_voz = sim
+; Fim automático da gravação automática (nao = o analista para)
+parar_sozinho = nao
+; Com parar_sozinho = nao: avisar quando a ligação parecer encerrada, e depois de quantos segundos
+aviso_fim = sim
+aviso_fim_seg = 90
+; Com parar_sozinho = sim: segundos de silêncio para encerrar
+silencio_fim_seg = 60
+; Segundos com o microfone liberado para encerrar (programas que soltam o microfone)
+espera_fim_seg = 4
+; Minutos sem ninguém falar para encerrar e salvar uma gravação esquecida (0 = desligado)
+limite_seguranca_min = 10
+
+; ------------------------------------------------------------------ ticket
+; Abrir a pergunta do ticket no início da gravação
+pedir_ticket_inicio = nao
+; Perguntar o ticket ao parar, se o campo estiver vazio (nao = salva direto)
+perguntar_ticket_final = sim
+; Minutos para responder antes de salvar como "Sem ticket" (0 = esperar sempre)
+ticket_espera_min = 3
+
+; -------------------------------------------------------- pausa e avisos
+; Minutos de pausa pelo atalho (0 = até retomar)
+pausa_atalho_min = 0
+sons = sim
+notificacoes = sim
+
+; ---------------------------------------------------------------- programa
+manter_na_frente = sim
+; claro, escuro ou sistema
+tema = claro
+atalho = ctrl+alt+g
+atalho_pausa = ctrl+alt+p
+; nao = abre o assistente de configuração na primeira execução
+assistente_concluido = nao

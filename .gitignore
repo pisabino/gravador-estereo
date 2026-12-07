@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.parcial
+.venv*/
+dist/
+build/
+*.spec
+config.ini
+registro_gravacoes.csv
+*.mp3
+*.wav

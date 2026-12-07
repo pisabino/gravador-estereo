@@ -1,0 +1,191 @@
+{
+  "fonte": {
+    "familia_windows": "Segoe UI",
+    "tamanhos": {
+      "titulo_janela": 17,
+      "titulo_pagina": 19,
+      "secao": 13,
+      "texto": 13,
+      "descricao": 12,
+      "pequeno": 11,
+      "cronometro": 42,
+      "ticket": 18
+    }
+  },
+  "cores": {
+    "fundo": {
+      "claro": "#ffffff",
+      "escuro": "#0b0b0c"
+    },
+    "fundo_suave": {
+      "claro": "#f9fafb",
+      "escuro": "#141416"
+    },
+    "borda": {
+      "claro": "#e5e7eb",
+      "escuro": "#2a2a2e"
+    },
+    "texto": {
+      "claro": "#111827",
+      "escuro": "#f4f4f5"
+    },
+    "texto_suave": {
+      "claro": "#6b7280",
+      "escuro": "#a1a1aa"
+    },
+    "hover": {
+      "claro": "#f3f4f6",
+      "escuro": "#232327"
+    },
+    "primario": {
+      "claro": "#111111",
+      "escuro": "#fafafa"
+    },
+    "primario_hover": {
+      "claro": "#2b2b2e",
+      "escuro": "#e4e4e7"
+    },
+    "texto_primario": {
+      "claro": "#ffffff",
+      "escuro": "#111111"
+    },
+    "perigo": {
+      "claro": "#dc2626",
+      "escuro": "#ef4444"
+    },
+    "perigo_hover": {
+      "claro": "#b91c1c",
+      "escuro": "#dc2626"
+    }
+  },
+  "pilulas": {
+    "azul": {
+      "fundo": {
+        "claro": "#eff6ff",
+        "escuro": "#172554"
+      },
+      "texto": {
+        "claro": "#1d4ed8",
+        "escuro": "#93c5fd"
+      },
+      "borda": {
+        "claro": "#dbeafe",
+        "escuro": "#1e3a8a"
+      }
+    },
+    "verde": {
+      "fundo": {
+        "claro": "#ecfdf5",
+        "escuro": "#052e16"
+      },
+      "texto": {
+        "claro": "#047857",
+        "escuro": "#6ee7b7"
+      },
+      "borda": {
+        "claro": "#a7f3d0",
+        "escuro": "#065f46"
+      }
+    },
+    "laranja": {
+      "fundo": {
+        "claro": "#fff7ed",
+        "escuro": "#431407"
+      },
+      "texto": {
+        "claro": "#c2410c",
+        "escuro": "#fdba74"
+      },
+      "borda": {
+        "claro": "#fed7aa",
+        "escuro": "#7c2d12"
+      }
+    },
+    "vermelho": {
+      "fundo": {
+        "claro": "#fef2f2",
+        "escuro": "#450a0a"
+      },
+      "texto": {
+        "claro": "#dc2626",
+        "escuro": "#fca5a5"
+      },
+      "borda": {
+        "claro": "#fecaca",
+        "escuro": "#7f1d1d"
+      }
+    },
+    "cinza": {
+      "fundo": {
+        "claro": "#f3f4f6",
+        "escuro": "#27272a"
+      },
+      "texto": {
+        "claro": "#374151",
+        "escuro": "#d4d4d8"
+      },
+      "borda": {
+        "claro": "#e5e7eb",
+        "escuro": "#3f3f46"
+      }
+    }
+  },
+  "destaque": {
+    "laranja": {
+      "claro": "#fff7ed",
+      "escuro": "#1c1410"
+    },
+    "verde": {
+      "claro": "#f0fdf4",
+      "escuro": "#0c1a12"
+    }
+  },
+  "bandeja_por_estado": {
+    "pronto": "#111111",
+    "gravando": "#dc2626",
+    "salvando": "#ea580c",
+    "pausado": "#6b7280"
+  },
+  "estados": {
+    "pronto": "cinza",
+    "gravando": "vermelho",
+    "salvando": "laranja",
+    "pausado": "azul"
+  },
+  "medidas": {
+    "raio_cartao": 12,
+    "raio_botao": 8,
+    "raio_pilula": 8,
+    "borda": 1,
+    "altura_botao_principal": 46,
+    "altura_botao": 36,
+    "altura_campo": 40,
+    "chave": {
+      "largura": 42,
+      "altura": 24
+    },
+    "espaco_padrao": 16
+  },
+  "janelas": {
+    "principal": [
+      400,
+      624
+    ],
+    "ajustes": [
+      880,
+      660
+    ],
+    "assistente": [
+      620,
+      600
+    ],
+    "pausa": [
+      440,
+      440
+    ],
+    "ticket": [
+      360,
+      220
+    ]
+  }
+}
