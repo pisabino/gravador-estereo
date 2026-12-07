@@ -55,8 +55,9 @@
 - O SHA-256 fica no mesmo CSV que o usuário pode editar: mostra alteração acidental, não prova contra fraude.
 - A exclusão por prazo vale só para a pasta configurada na máquina; cópias feitas pelo usuário não são vistas.
 - A exclusão por prazo considera **todo arquivo `.mp3` da pasta configurada**, inclusive os que não são gravações do programa (quando o nome não segue o padrão, vale a data de modificação). Use uma pasta dedicada às gravações e deixe o modo em "Perguntar", que mostra a contagem antes de excluir.
-- Não testado num Windows real nesta versão: troca de headset, títulos das janelas de reunião, área de
-  transferência e tempo das telas em hardware modesto.
+- Testado pelo autor em Windows 11 (notebook de referência e ambiente Windows isolado). Ainda dependem de
+  validação em hardware modesto: troca de headset, títulos das janelas de reunião, área de transferência e
+  tempo das telas.
 
 ## 4. Próximos passos
 
