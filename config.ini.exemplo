@@ -1,4 +1,4 @@
-; Gravador Estéreo 4.0 · exemplo de configuração
+; Gravador Estéreo 6.0 · exemplo de configuração
 ;
 ; O programa grava a configuração de cada usuário em %APPDATA%\GravadorEstereo\config.ini
 ; pela tela Ajustes. Para distribuir padrões da empresa, renomeie este arquivo para
@@ -18,6 +18,10 @@ microfone =
 saida =
 ; Remove do microfone a voz do cliente que vaza do fone
 limpar_vazamento = sim
+; Equilibra o volume das duas vozes e tira o ruído grave (filtro de 80 Hz) ao salvar
+normalizar_volume = sim
+; Avisa se um dos lados ficar sem som por 20 s enquanto o outro fala
+alerta_canal_mudo = sim
 
 ; ------------------------------------------------------------------- softphone
 ; detectar, chrome, edge, firefox, app ou manual
@@ -47,6 +51,14 @@ silencio_fim_seg = 60
 espera_fim_seg = 4
 ; Minutos sem ninguém falar para encerrar e salvar uma gravação esquecida (0 = desligado)
 limite_seguranca_min = 10
+; Guarda os segundos anteriores ao início automático (o microfone fica aberto enquanto aguarda)
+pre_gravacao = nao
+; Quantos segundos guardar (1 a 15)
+pre_gravacao_seg = 5
+; Oferece juntar a gravação quando o cliente liga de volta logo depois
+juntar_retorno = sim
+; Janela, em segundos, para oferecer juntar
+juntar_janela_seg = 60
 
 ; ------------------------------------------------------------------ ticket
 ; Abrir a pergunta do ticket no início da gravação
@@ -55,12 +67,27 @@ pedir_ticket_inicio = nao
 perguntar_ticket_final = sim
 ; Minutos para responder antes de salvar como "Sem ticket" (0 = esperar sempre)
 ticket_espera_min = 3
+; Destaca o campo Ticket se ele continuar vazio depois de 1 minuto de gravação
+lembrar_ticket = sim
+; Sugere o número de ticket copiado (por exemplo, de um sistema de tickets) nos 10 minutos anteriores
+sugerir_ticket_copiado = sim
 
 ; -------------------------------------------------------- pausa e avisos
 ; Minutos de pausa pelo atalho (0 = até retomar)
 pausa_atalho_min = 0
 sons = sim
 notificacoes = sim
+; Pausa sozinho enquanto houver uma reunião aberta (Meet, Teams, Zoom)
+pausa_reuniao = sim
+; Outras palavras no título da janela que indicam reunião, separadas por vírgula (ex.: Webex, Jitsi)
+palavras_reuniao =
+
+; -------------------------------------------------------- prazo de guarda (LGPD)
+; perguntar (pede confirmação), automatico (exclui sozinho) ou desligado (nunca exclui)
+retencao_modo = perguntar
+; Dias de guarda. O Decreto 13.135/2026 (art. 19) pede no mínimo 90 dias para o SAC regulado.
+; Confirme o prazo com o jurídico.
+retencao_dias = 90
 
 ; ---------------------------------------------------------------- programa
 manter_na_frente = sim

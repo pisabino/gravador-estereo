@@ -4,26 +4,21 @@ import os
 import queue
 import shutil
 import sys
-import tempfile
 import threading
 import time
 
-import customtkinter as ctk
+import tkinter as tk
+from tkinter import ttk
 
-from . import VERSAO, audio, config, deteccao, sessoes, sistema, tema
+from . import VERSAO, audio, config, deteccao, recuperacao, registro, sinais, sistema, ui
 from .assistente import Assistente
 from .configuracoes import CentralConfiguracoes
+from .historico import JanelaGravacoes
+from .ui import px
 
 log = sistema.log
 
-CINZA_TXT = tema.TEXTO_SUAVE
-# estado -> (cor da pílula, texto)
-ESTADOS = {
-    "pronto": ("cinza", "Pronto"),
-    "gravando": ("vermelho", "● Gravando"),
-    "salvando": ("laranja", "Salvando"),
-    "pausado": ("azul", "⏸ Pausado"),
-}
+ESTADOS = {"pronto": "Pronto", "gravando": "Gravando", "salvando": "Salvando", "pausado": "Pausado"}
 
 
 def recurso(nome):
@@ -78,131 +73,167 @@ class App:
         self.configurando = False
         self.janela_ticket = None
         self.ultimo_auto = 0.0
+        # 6.0
+        self.pre = None                 # pré-gravação (últimos segundos antes da ligação)
+        self.pre_falhou_em = 0.0
+        self.clip_seq = None            # área de transferência: ticket copiado
+        self.clip_texto = None
+        self.clip_ticket = None         # (número, instante)
+        self.juntar = False             # emendar esta gravação na anterior (retorno do cliente)
+        self.ultima_info = None         # {"fim", "ticket", "pronto": Event, "ok"}
+        self.reuniao_vista = 0.0
+        self.reuniao_ignorada = None
+        self.alertas = set()            # avisos já dados nesta gravação
+        self.alerta_texto = ""
+        self.reabrir_em = 0.0
+        self.ultima_lgpd = time.time()  # na abertura, a verificação é feita por verificar_ao_abrir
+        self.ultimo_seg = 0.0
+        self.inicio_ts = 0.0
+        self.ultima_limpeza = 0.0
+        self.aviso_disco_em = 0.0
 
-        tema.aplicar_tema(self.cfg.get("tema", "claro"))
-        ctk.set_default_color_theme("blue")
-        self.root = root = ctk.CTk(fg_color=tema.FUNDO)
+        ui.ativar_dpi()
+        self.root = root = tk.Tk()
+        root.withdraw()
         root.title("Gravador Estéreo")
-        root.geometry("400x624")
         root.resizable(False, False)
         icone = recurso("icone.ico")
-        if sys.platform.startswith("win") and os.path.exists(icone):
-            root.after(250, lambda: root.iconbitmap(icone))
+        root.icone_path = icone if os.path.exists(icone) else None
+        if sys.platform.startswith("win") and root.icone_path:
+            try:
+                root.iconbitmap(icone)
+            except tk.TclError:
+                pass
+        ui.iniciar(root, self.cfg.get("tema", "claro"))
 
-        self.ticket = ctk.StringVar()
-        self.status = ctk.StringVar(value="Aguardando ligação.")
-        self.tempo = ctk.StringVar(value="00:00")
-        self.info = ctk.StringVar(value=texto_automatico(self.cfg))
-        self.sinal = ctk.StringVar(value="")
-        self.ultima_txt = ctk.StringVar(value=self._texto_atalhos())
+        self.ticket = tk.StringVar()
+        self.status = tk.StringVar(value="Aguardando ligação.")
+        self.tempo = tk.StringVar(value="00:00")
+        self.info = tk.StringVar(value=texto_automatico(self.cfg))
+        self.sinal = tk.StringVar(value="")
+        self.ultima_txt = tk.StringVar(value=self._texto_atalhos())
+        self.estado_atual = None
         self.pausa = None  # {"motivo": str, "ate": datetime ou None, "desde": datetime}
         self.bandeja = None
+        self.atalhos = sistema.GerenciadorAtalhos(self.eventos)
+        sinais.leitor().palavras_reuniao = tuple(self.cfg.get("palavras_reuniao", []))
         self._montar()
+        self.ticket.trace_add("write", lambda *_: self._ticket_mudou())
 
         self._registrar_atalhos()
         self.bandeja = criar_bandeja(self.eventos)
         root.protocol("WM_DELETE_WINDOW", self.esconder)
         root.attributes("-topmost", self.cfg.get("manter_na_frente", True))
-        if minimizado and self.bandeja is not None and self.cfg["assistente_concluido"]:
-            root.withdraw()
+        if not (minimizado and self.bandeja is not None and self.cfg["assistente_concluido"]):
+            root.deiconify()
         if not self.cfg["assistente_concluido"]:
             root.after(400, self.abrir_assistente)
+        else:
+            root.after(1500, self.verificar_ao_abrir)
+        recuperacao.limpar_recente(forcar=True)
         log.info("Gravador iniciado. Versão %s. %s", VERSAO, texto_automatico(self.cfg))
 
     # ------------------------------------------------------------------ tela
     def _texto_atalhos(self):
-        return (f"Gravar {self.cfg['atalho'].upper()}  ·  Pausar "
-                f"{self.cfg.get('atalho_pausa', 'ctrl+alt+p').upper()}  ·  v{VERSAO}")
+        return (f"Gravar {sistema.rotulo_atalho(self.cfg['atalho'])}  ·  Pausar "
+                f"{sistema.rotulo_atalho(self.cfg.get('atalho_pausa', 'ctrl+alt+p'))}  ·  v{VERSAO}")
 
     def _registrar_atalhos(self):
-        ok = sistema.registrar_atalho(self.cfg["atalho"], self.eventos)
-        sistema.registrar_atalho(self.cfg.get("atalho_pausa", "ctrl+alt+p"), self.eventos,
-                                 evento="pausa_rapida", ident=2)
-        if sys.platform.startswith("win") and not ok:
-            self.ultima_txt.set("Atalho de gravar indisponível. Troque em Ajustes > Programa.")
+        estado = self.atalhos.aplicar({"atalho": self.cfg["atalho"],
+                                       "pausa_rapida": self.cfg.get("atalho_pausa", "ctrl+alt+p")})
+        if not sys.platform.startswith("win"):
+            return
+        if estado.get("atalho") in ("falhou", "invalido"):
+            self.ultima_txt.set("O atalho de gravar não funcionou. Escolha outro em Ajustes > Programa.")
+        else:
+            self.ultima_txt.set(self._texto_atalhos())
 
     def _montar(self):
-        """Janela enxuta no estilo do Painel de Status: gravar, informar o ticket e seguir."""
+        """Janela compacta: estado e tempo, ticket, um botão para gravar e o resto em segundo plano."""
         root = self.root
+        f = root.fontes
+        corpo = ttk.Frame(root, padding=(px(16), px(14), px(16), px(10)))
+        corpo.pack(fill="both", expand=True)
+        corpo.columnconfigure(0, weight=1)
 
-        # cabeçalho: logo, nome e estado
-        topo = ctk.CTkFrame(root, fg_color="transparent")
-        topo.pack(fill="x", padx=18, pady=(16, 14))
-        ctk.CTkLabel(topo, text="", image=tema.logo_ctk(40)).pack(side="left")
-        nomes = ctk.CTkFrame(topo, fg_color="transparent")
-        nomes.pack(side="left", padx=(12, 0))
-        tema.rotulo(nomes, "Gravador Estéreo", 17, True, height=22).pack(anchor="w")
-        tema.rotulo(nomes, "Equipe de Suporte", 12, suave=True, height=18).pack(anchor="w")
-        self.pilula = tema.Pilula(topo, "Pronto", "cinza", 12)
-        self.pilula.pack(side="right")
-        tema.separador(root).pack(fill="x")
+        # cartão de estado: fundo suave na cor do estado (verde, vermelho, âmbar, azul)
+        self.cartao = ttk.Frame(corpo, style=ui.estilo_estado(root, "pronto"),
+                                padding=(px(16), px(12), px(16), px(14)))
+        self.cartao.grid(row=0, column=0, sticky="ew")
+        self.cartao.columnconfigure(0, weight=1)
+        topo = ttk.Frame(self.cartao, style="Est.TFrame")
+        topo.grid(row=0, column=0, sticky="ew")
+        self.lbl_ponto = ttk.Label(topo, text="●", style="EPonto.TLabel")
+        self.lbl_ponto.pack(side="left")
+        self.lbl_estado = ttk.Label(topo, text="Pronto", style="E.TLabel")
+        self.lbl_estado.pack(side="left", padx=(px(6), 0))
+        self.lbl_origem = ttk.Label(topo, text="", style="EPequeno.TLabel")
+        self.lbl_origem.pack(side="right")
+        ttk.Label(self.cartao, textvariable=self.tempo, style="ECrono.TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Label(self.cartao, textvariable=self.status, style="ETexto.TLabel", wraplength=px(280),
+                  justify="left").grid(row=2, column=0, sticky="ew")
+        # medidores ao vivo (só durante a gravação)
+        self.quadro_med = ttk.Frame(self.cartao, style="Est.TFrame")
+        self.quadro_med.columnconfigure(1, weight=1)
+        self.medidores = {}
+        for i, (chave, rotulo) in enumerate((("mic", "Você"), ("saida", "Cliente"))):
+            ttk.Label(self.quadro_med, text=rotulo, style="EMed.TLabel", width=7).grid(row=i, column=0, sticky="w")
+            barra = ttk.Progressbar(self.quadro_med, style="Medidor.Horizontal.TProgressbar", maximum=100)
+            barra.grid(row=i, column=1, sticky="ew", pady=px(2))
+            self.medidores[chave] = barra
+        self.lbl_alerta = ttk.Label(self.cartao, text="", style="EAlerta.TLabel", wraplength=px(280),
+                                    justify="left")
+        self.btn_juntar = ttk.Button(self.cartao, text="", command=self._alternar_juntar)
 
-        # rodapé: o que o gravador está ouvindo + detectar agora
-        rodape = ctk.CTkFrame(root, fg_color=tema.FUNDO_SUAVE, corner_radius=0)
-        rodape.pack(fill="x", side="bottom")
-        tema.separador(rodape).pack(fill="x")
-        linha = ctk.CTkFrame(rodape, fg_color="transparent")
-        linha.pack(fill="x", padx=16, pady=(8, 0))
-        ctk.CTkLabel(linha, textvariable=self.sinal, font=tema.fonte(11), text_color=CINZA_TXT,
-                     anchor="w").pack(side="left")
-        self.btn_detectar = tema.botao_link(linha, "Detectar agora", self.forcar_deteccao)
-        self.btn_detectar.pack(side="right")
-        ctk.CTkLabel(rodape, textvariable=self.ultima_txt, font=tema.fonte(11), text_color=CINZA_TXT,
-                     wraplength=340, anchor="w", justify="left").pack(fill="x", padx=16, pady=(0, 10))
+        ttk.Label(corpo, text="Ticket", style="Negrito.TLabel").grid(row=3, column=0, sticky="w", pady=(px(14), px(4)))
+        self.campo_ticket = ttk.Entry(corpo, textvariable=self.ticket, font=f["ticket"], style="Ticket.TEntry")
+        self.campo_ticket.grid(row=4, column=0, sticky="ew")
+        self.campo_ticket.bind("<Return>", lambda e: self.root.focus_set())
+        # lembrete e sugestão (ticket copiado), só quando fazem sentido
+        self.linha_ticket = ttk.Frame(corpo)
+        self.linha_ticket.grid(row=5, column=0, sticky="ew")
+        self.lbl_lembrete = ttk.Label(self.linha_ticket, text="", style="AlertaCor.TLabel")
+        self.btn_sugestao = ttk.Button(self.linha_ticket, text="", command=self._usar_sugestao)
+        self.btn = ttk.Button(corpo, text="Iniciar gravação", style="PrimarioGrande.TButton",
+                              command=lambda: self.alternar("manual"))
+        self.btn.grid(row=6, column=0, sticky="ew", pady=(px(10), 0))
 
-        corpo = ctk.CTkFrame(root, fg_color="transparent")
-        corpo.pack(fill="both", expand=True, padx=16, pady=(14, 0))
+        # detecção automática + o que está sendo ouvido (ou a pausa), num grupo arredondado
+        grupo = ttk.Frame(corpo, style="Grupo.TFrame", padding=(px(12), px(8), px(12), px(10)))
+        grupo.grid(row=7, column=0, sticky="ew", pady=(px(14), 0))
+        self.var_auto = tk.BooleanVar(value=self._auto_ativa())
+        ttk.Checkbutton(grupo, text="Detecção automática", variable=self.var_auto,
+                        command=self._trocar_auto).pack(anchor="w")
+        linha_info = ttk.Frame(grupo)
+        linha_info.pack(fill="x", pady=(px(2), 0))
+        self.lbl_info = ttk.Label(linha_info, textvariable=self.info, style="Pequeno.TLabel",
+                                  wraplength=px(220), justify="left")
+        self.lbl_info.pack(side="left", fill="x", expand=True)
+        self.btn_mais = ttk.Button(linha_info, text="+15 min", command=lambda: self.estender_pausa(15))
 
-        # chave principal: começar sozinho quando o softphone tocar som
-        faixa = tema.cartao(corpo)
-        faixa.pack(fill="x")
-        textos = ctk.CTkFrame(faixa, fg_color="transparent")
-        textos.pack(side="left", padx=14, pady=10)
-        tema.rotulo(textos, "Detecção automática", 13, True, height=20).pack(anchor="w")
-        self.lbl_auto = tema.rotulo(textos, "", 11, suave=True, height=16)
-        self.lbl_auto.pack(anchor="w")
-        self.var_auto = ctk.BooleanVar(value=self._auto_ativa())
-        self.sw_auto = tema.chave(faixa, "", self.var_auto, self._trocar_auto)
-        self.sw_auto.pack(side="right", padx=(0, 6))
-
-        # cartão da chamada
-        card = tema.cartao(corpo)
-        card.pack(fill="x", pady=(12, 0))
-        cab = ctk.CTkFrame(card, fg_color="transparent")
-        cab.pack(fill="x", padx=16, pady=(14, 0))
-        tema.rotulo(cab, "Chamada", 14, True).pack(side="left")
-        self.pilula_hora = tema.Pilula(cab, "", "cinza")
-        ctk.CTkLabel(card, textvariable=self.tempo, font=tema.fonte(42, True), text_color=tema.TEXTO,
-                     height=54).pack(pady=(4, 0))
-        ctk.CTkLabel(card, textvariable=self.status, font=tema.fonte(12), text_color=CINZA_TXT,
-                     wraplength=330, justify="center").pack(padx=16)
-        tema.rotulo(card, "Ticket", 12, True).pack(fill="x", padx=16, pady=(12, 4))
-        self.campo_ticket = tema.campo(card, self.ticket, justify="center", font=tema.fonte(18, True))
-        self.campo_ticket.pack(fill="x", padx=16)
-        self.btn = tema.botao_primario(card, "Iniciar gravação", lambda: self.alternar("manual"),
-                                       height=46, font=tema.fonte(14, True))
-        self.btn.pack(fill="x", padx=16, pady=(12, 16))
-
-        # faixa de informação: modo automático ou pausa (fica destacada durante a pausa)
-        self.faixa_info = ctk.CTkFrame(corpo, fg_color="transparent", corner_radius=10, border_width=0)
-        self.faixa_info.pack(fill="x", pady=(10, 0))
-        self.lbl_info = ctk.CTkLabel(self.faixa_info, textvariable=self.info, font=tema.fonte(12),
-                                     text_color=CINZA_TXT, anchor="w", justify="left", wraplength=270)
-        self.lbl_info.pack(side="left", padx=10, pady=6)
-        self.btn_mais = tema.botao_secundario(self.faixa_info, "+15 min", lambda: self.estender_pausa(15),
-                                              width=64, height=26, font=tema.fonte(11, True))
-
-        # ações secundárias
-        acoes = ctk.CTkFrame(corpo, fg_color="transparent")
-        acoes.pack(fill="x", pady=(10, 14))
-        acoes.grid_columnconfigure((0, 1, 2), weight=1, uniform="a")
-        self.btn_pausa = tema.botao_secundario(acoes, "⏸  Pausar", self.clique_pausa)
+        acoes = ttk.Frame(corpo)
+        acoes.grid(row=9, column=0, sticky="ew", pady=(px(14), 0))
+        acoes.columnconfigure((0, 1, 2), weight=1, uniform="a")
+        self.btn_pausa = ttk.Button(acoes, text="Pausar", command=self.clique_pausa)
         self.btn_pausa.grid(row=0, column=0, sticky="ew")
-        tema.botao_secundario(acoes, "📂  Gravações", self.abrir_gravacoes).grid(row=0, column=1, sticky="ew",
-                                                                                padx=8)
-        tema.botao_secundario(acoes, "⚙  Ajustes", self.abrir_configuracoes).grid(row=0, column=2, sticky="ew")
+        ttk.Button(acoes, text="Gravações", command=self.abrir_lista).grid(row=0, column=1, sticky="ew",
+                                                                              padx=px(6))
+        ttk.Button(acoes, text="Ajustes", command=self.abrir_configuracoes).grid(row=0, column=2, sticky="ew")
+
+        # barra inferior: sinal ao vivo, detectar agora e atalhos
+        barra = ttk.Frame(root, style="Barra.TFrame", padding=(px(12), px(5)))
+        barra.pack(fill="x", side="bottom")
+        barra.columnconfigure(0, weight=1)
+        ttk.Label(barra, textvariable=self.sinal, style="Barra.TLabel").grid(row=0, column=0, sticky="w")
+        self.btn_detectar = ttk.Button(barra, text="Detectar agora", style="Link.TButton",
+                                       command=self.forcar_deteccao)
+        self.btn_detectar.grid(row=0, column=1, sticky="e")
+        ttk.Label(barra, textvariable=self.ultima_txt, style="Barra.TLabel", wraplength=px(320),
+                  justify="left").grid(row=1, column=0, columnspan=2, sticky="w")
 
         self._atualizar_pausa_ui()
+        # largura fixa; a altura acompanha o conteúdo (medidores e avisos aparecem só quando preciso)
+        ttk.Frame(corpo, width=px(316), height=0).grid(row=20, column=0)
 
     def _bip(self, tipo):
         if self.cfg.get("sons", True):
@@ -215,11 +246,326 @@ class App:
             except Exception:
                 pass
 
+    # ------------------------------------------------- durante a gravação (6.0)
+    def _ticket_mudou(self):
+        if self.gravador and self.pasta_tmp:
+            recuperacao.atualizar_ticket(self.pasta_tmp, audio.limpar_ticket(self.ticket.get()))
+        if self.ticket.get().strip():
+            self._lembrete(False)
+            self.btn_sugestao.pack_forget()
+
+    def _extras_gravando(self, mostrar):
+        """Medidores, aviso e botão de juntar dentro do cartão (só durante a gravação)."""
+        if mostrar:
+            self.quadro_med.grid(row=3, column=0, sticky="ew", pady=(px(8), 0))
+        else:
+            for w in (self.quadro_med, self.lbl_alerta, self.btn_juntar):
+                w.grid_remove()
+            self._lembrete(False)
+            self.btn_sugestao.pack_forget()
+
+    def _alerta(self, texto):
+        if texto == self.alerta_texto:
+            return
+        self.alerta_texto = texto
+        if texto:
+            self.lbl_alerta.configure(text=texto)
+            self.lbl_alerta.grid(row=4, column=0, sticky="ew", pady=(px(6), 0))
+        else:
+            self.lbl_alerta.grid_remove()
+
+    def _lembrete(self, ligar):
+        if ligar:
+            self.campo_ticket.configure(style="Lembrete.TEntry")
+            self.lbl_lembrete.configure(text="Informe o ticket desta ligação.")
+            self.lbl_lembrete.pack(side="left", pady=(px(4), 0))
+        else:
+            self.campo_ticket.configure(style="Ticket.TEntry")
+            self.lbl_lembrete.pack_forget()
+
+    def _oferecer_juntar(self):
+        info = self.ultima_info
+        janela = self.cfg.get("juntar_janela_seg", 60)
+        if (not self.cfg.get("juntar_retorno", True) or not info or info.get("ok") is False
+                or (datetime.datetime.now() - info["fim"]).total_seconds() > janela):
+            return
+        self.juntar = False
+        self.btn_juntar.configure(text=f"Juntar com a ligação das {info['inicio']:%H:%M}", style="TButton")
+        self.btn_juntar.grid(row=5, column=0, sticky="w", pady=(px(8), 0))
+
+    def _alternar_juntar(self):
+        info = self.ultima_info
+        if not info:
+            return
+        self.juntar = not self.juntar
+        if self.juntar:
+            self.btn_juntar.configure(text=f"Será juntada à das {info['inicio']:%H:%M} · desfazer",
+                                      style="Primario.TButton")
+            if not self.ticket.get().strip() and info.get("ticket"):
+                self.ticket.set(info["ticket"])
+        else:
+            self.btn_juntar.configure(text=f"Juntar com a ligação das {info['inicio']:%H:%M}", style="TButton")
+
+    def _usar_sugestao(self):
+        if self.clip_ticket:
+            self.ticket.set(self.clip_ticket[0])
+            self.btn_sugestao.pack_forget()
+
+    def _verificar_clipboard(self):
+        """Guarda o número de ticket copiado (por exemplo, de um sistema de tickets) para sugerir no campo."""
+        if not self.cfg.get("sugerir_ticket_copiado", True):
+            return
+        seq = sistema.sequencia_clipboard()
+        if seq is not None:
+            if seq == self.clip_seq:
+                return
+            primeira = self.clip_seq is None
+            self.clip_seq = seq
+            if primeira:
+                return  # o que já estava copiado ao abrir o programa não conta
+        try:
+            texto = self.root.clipboard_get()
+        except tk.TclError:
+            return
+        if seq is None:  # fora do Windows: compara o texto
+            if texto == self.clip_texto:
+                return
+            primeira = self.clip_texto is None
+            self.clip_texto = texto
+            if primeira:
+                return
+        numero = registro.extrair_ticket(texto)
+        if numero:
+            self.clip_ticket = (numero, time.time())
+
+    def _verificar_gravando(self, agora):
+        """A cada segundo durante a gravação: headset, canal mudo, lembrete e sugestão de ticket."""
+        g = self.gravador
+        decorrido = agora - self.inicio_ts
+        # headset desconectado: continua no dispositivo padrão, sem perder a ligação
+        mortos = g.sem_dados(3)
+        if mortos and agora >= self.reabrir_em:
+            self.reabrir_em = agora + 5
+            try:
+                desc = g.reabrir()
+                log.warning("Áudio parou (%s). Gravação continua em: %s", ", ".join(mortos), desc)
+                self._alerta("O headset foi desconectado. Gravando agora em: " + desc)
+                self._notificar("Headset desconectado. A gravação continua no dispositivo padrão.")
+                self.alertas.add("troca")
+            except Exception as e:
+                log.exception("Não consegui reabrir o áudio")
+                self._alerta(f"O áudio parou e não consegui reabrir ({e}). Confira o headset.")
+            return
+        # um lado mudo enquanto o outro fala
+        if self.cfg.get("alerta_canal_mudo", True) and decorrido > 20:
+            la, lc = g.ultima_voz_analista(), g.ultimo_som_saida()
+            mudo_cliente = (lc is None or agora - lc > 20) and la is not None and agora - la < 5
+            mudo_voce = (la is None or agora - la > 20) and lc is not None and agora - lc < 5
+            if mudo_cliente:
+                self._alerta("Sem som do cliente há 20 s. Confira a saída de áudio (fone).")
+                if "cliente" not in self.alertas:
+                    self.alertas.add("cliente")
+                    log.warning("Alerta: saída (cliente) sem som há 20 s enquanto o analista fala.")
+                    self._notificar("Sem som do cliente há 20 s. Confira o fone.")
+            elif mudo_voce:
+                self._alerta("Seu microfone está sem som há 20 s. Confira o microfone.")
+                if "voce" not in self.alertas:
+                    self.alertas.add("voce")
+                    log.warning("Alerta: microfone (analista) sem som há 20 s enquanto o cliente fala.")
+                    self._notificar("Seu microfone está sem som há 20 s.")
+            elif "troca" not in self.alertas:
+                self._alerta("")
+        vazio = not self.ticket.get().strip()
+        # lembrete de ticket depois de 1 minuto
+        if self.cfg.get("lembrar_ticket", True) and vazio and decorrido > 60:
+            self._lembrete(True)
+        # sugestão de ticket copiado (até 10 min antes do início)
+        c = self.clip_ticket
+        if vazio and c and c[1] >= self.inicio_ts - 600 and not self.btn_sugestao.winfo_ismapped():
+            self.btn_sugestao.configure(text=f"Usar o ticket copiado: {c[0]}")
+            self.btn_sugestao.pack(side="right", pady=(px(4), 0))
+
+    def _gerenciar_pre(self, agora):
+        """Liga a pré-gravação enquanto aguarda uma ligação; desliga quando não faz sentido."""
+        deve = (self.cfg.get("pre_gravacao") and self._auto_ativa() and not self.pausa and not self.gravador
+                and not self.configurando and not self.saindo)
+        if deve and self.pre is not None and not self.pre.vivo():
+            log.warning("Pré-gravação parou de receber áudio; reabrindo.")
+            self.pre.parar()
+            self.pre = None
+        if deve and self.pre is None and agora - self.pre_falhou_em > 60:
+            try:
+                self.pre = audio.PreGravador(self.cfg, self.cfg.get("pre_gravacao_seg", 5))
+            except Exception:
+                self.pre_falhou_em = agora
+                log.exception("Pré-gravação indisponível")
+        elif not deve and self.pre is not None:
+            self.pre.parar()
+            self.pre = None
+
+    def _verificar_reuniao(self, agora):
+        """Pausa sozinho enquanto houver uma reunião aberta (Meet, Teams, Zoom) e retoma quando fechar."""
+        if not self.cfg.get("pausa_reuniao", True) or not self._auto_ativa():
+            return
+        titulo = sinais.leitor().reuniao()
+        if titulo:
+            self.reuniao_vista = agora
+            if not self.pausa and titulo != self.reuniao_ignorada:
+                self.pausar("Reunião", None, automatica=True, titulo=titulo)
+        else:
+            self.reuniao_ignorada = None
+            if self.pausa and self.pausa.get("auto") and agora - self.reuniao_vista > 10:
+                self.retomar(automatico=True)
+
+    def _espaco_ok(self):
+        livres = sistema.espaco_livre_mb(self.cfg["pasta"])
+        dados = sistema.espaco_livre_mb(config.PASTA_DADOS)
+        menor = min(x for x in (livres, dados, 10 ** 9) if x is not None)
+        if menor < 100:
+            self.status.set(f"Disco quase cheio ({menor} MB livres). Libere espaço para gravar.")
+            self._notificar("Disco quase cheio: a gravação não foi iniciada.")
+            log.error("Gravação não iniciada: só %d MB livres.", menor)
+            return False
+        if menor < 1024 and time.time() - self.aviso_disco_em > 3600:
+            self.aviso_disco_em = time.time()
+            horas = menor / (self.cfg["mp3_kbps"] * 2 * 3600 / 8 / 1024 + 0.5)
+            self._notificar(f"Pouco espaço em disco: {menor} MB livres.")
+            log.warning("Pouco espaço em disco: %d MB livres (cerca de %.0f h).", menor, horas)
+        return True
+
+    # ------------------------------------------------- ao abrir: recuperar e LGPD
+    def verificar_ao_abrir(self):
+        try:
+            achadas = recuperacao.interrompidas(ativa=self.pasta_tmp)
+        except Exception:
+            log.exception("Falha ao procurar gravações interrompidas")
+            achadas = []
+        if achadas:
+            self.perguntar_recuperacao(achadas)
+        else:
+            self.verificar_lgpd()
+
+    def perguntar_recuperacao(self, achadas):
+        win, q = self._dialogo("Gravação não salva", 400, 200)
+        if len(achadas) == 1:
+            a = achadas[0]
+            texto = (f"A gravação de {a['inicio']:%d/%m às %H:%M} ({_mmss(a['duracao'])}) não foi salva. "
+                     "O programa fechou antes de terminar.")
+        else:
+            texto = f"{len(achadas)} gravações não foram salvas porque o programa fechou antes de terminar."
+        ttk.Label(q, text="Recuperar gravação?", style="Negrito.TLabel").pack(anchor="w")
+        ttk.Label(q, text=texto, style="Suave.TLabel", wraplength=px(360), justify="left").pack(anchor="w",
+                                                                                         pady=(px(4), 0))
+        linha = ttk.Frame(q)
+        linha.pack(fill="x", side="bottom")
+
+        def escolher(acao):
+            win.destroy()
+            if acao == "recuperar":
+                for a in achadas:
+                    self._recuperar(a)
+            elif acao == "descartar":
+                for a in achadas:
+                    shutil.rmtree(a["pasta"], ignore_errors=True)
+                log.info("Gravações interrompidas descartadas pelo usuário: %d", len(achadas))
+            self.verificar_lgpd()
+
+        ttk.Button(linha, text="Recuperar", style="Primario.TButton",
+                   command=lambda: escolher("recuperar")).pack(side="right")
+        ttk.Button(linha, text="Descartar", command=lambda: escolher("descartar")).pack(side="right", padx=px(6))
+        ttk.Button(linha, text="Depois", command=lambda: escolher("depois")).pack(side="left")
+        win.protocol("WM_DELETE_WINDOW", lambda: escolher("depois"))
+
+    def _recuperar(self, a):
+        self.pendentes += 1
+        self._estado_ocioso()
+        self.status.set("Recuperando a gravação...")
+
+        def trabalho():
+            try:
+                if not recuperacao.preparar_para_recuperar(a["pasta"]):
+                    raise RuntimeError("sem áudio aproveitável")
+                arquivo, _avisos = audio.finalizar_gravacao(
+                    a["pasta"], self.cfg, a["info"].get("ticket", ""), a["inicio"], a["fim"], {}, "recuperada",
+                    notas=("Recuperada depois de o programa fechar.",))
+                self.ultima = arquivo
+                self.eventos.put(("status", f"Recuperada: {os.path.basename(arquivo)}"))
+                log.info("Gravação recuperada: %s", arquivo)
+            except Exception as e:
+                log.exception("Falha ao recuperar %s", a["pasta"])
+                self.eventos.put(("status", f"Não consegui recuperar a gravação ({e}). Os arquivos continuam em "
+                                            f"{a['pasta']}."))
+            finally:
+                self.eventos.put(("salvo", None))
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def verificar_lgpd(self, perguntar=True):
+        """Prazo de guarda: exclui sozinho ou pergunta, conforme Ajustes > LGPD."""
+        self.ultima_lgpd = time.time()
+        modo, dias = self.cfg.get("retencao_modo", "perguntar"), self.cfg.get("retencao_dias", 90)
+        if modo == "desligado":
+            return
+        try:
+            lista = registro.vencidas(self.cfg, dias)
+        except OSError:
+            log.exception("Falha ao verificar o prazo de guarda")
+            return
+        if not lista:
+            return
+        tamanho = registro.tamanho_legivel(sum(t for _c, _d, t in lista))
+        if modo == "automatico":
+            self._excluir_vencidas(lista, dias)
+            return
+        hoje = datetime.date.today().isoformat()
+        if not perguntar or self.cfg.get("retencao_adiada_ate", "") > hoje:  # adiado até amanhã: pergunta de novo amanhã
+            return
+        win, q = self._dialogo("Prazo de guarda (LGPD)", 420, 210)
+        ttk.Label(q, text=f"{len(lista)} gravações passaram de {dias} dias", style="Negrito.TLabel").pack(anchor="w")
+        ttk.Label(q, text=f"Somam {tamanho}. A mais antiga é de {lista[0][1]:%d/%m/%Y}. A exclusão é definitiva "
+                  "(não passa pela Lixeira) e fica anotada no registro.", style="Suave.TLabel",
+                  wraplength=px(380), justify="left").pack(anchor="w", pady=(px(4), 0))
+        linha = ttk.Frame(q)
+        linha.pack(fill="x", side="bottom")
+
+        def escolher(acao):
+            win.destroy()
+            if acao == "excluir":
+                self._excluir_vencidas(lista, dias)
+            elif acao == "depois":
+                self.cfg["retencao_adiada_ate"] = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+                try:
+                    config.salvar(self.cfg)
+                except OSError:
+                    pass
+
+        ttk.Button(linha, text="Excluir agora", style="Perigo.TButton",
+                   command=lambda: escolher("excluir")).pack(side="right")
+        ttk.Button(linha, text="Lembrar amanhã", command=lambda: escolher("depois")).pack(side="right", padx=px(6))
+        win.protocol("WM_DELETE_WINDOW", lambda: escolher("depois"))
+
+    def _excluir_vencidas(self, lista, dias):
+        feitas, total, erros = registro.excluir(self.cfg, lista, dias)
+        msg = f"{feitas} gravações com mais de {dias} dias excluídas ({registro.tamanho_legivel(total)})."
+        log.info("Prazo de guarda: %s Erros: %s", msg, erros or "nenhum")
+        self.status.set(msg + (f" {len(erros)} não puderam ser excluídas." if erros else ""))
+        if feitas:
+            self._notificar(msg)
+
+    def abrir_lista(self):
+        def mudou(antigo, novo):
+            if self.ultima and os.path.normcase(self.ultima) == os.path.normcase(antigo):
+                self.ultima = novo
+        self.janela_lista = JanelaGravacoes(self.root, self.cfg, ao_mudar=mudou)
+
     # ----------------------------------------------------------------- pausa
     def _texto_pausa(self):
         p = self.pausa
+        if p.get("auto"):
+            titulo = p.get("titulo", "")
+            titulo = (titulo[:38] + "...") if len(titulo) > 40 else titulo
+            return f"Pausado: reunião aberta ({titulo}). Volta quando ela fechar."
         if not p["ate"]:
-            return f"⏸  {p['motivo']} · até você retomar"
+            return f"Pausado ({p['motivo']}) até você retomar"
         faltam = max(0, int((p["ate"] - datetime.datetime.now()).total_seconds()))
         if faltam >= 3600:
             resto = f"{faltam // 3600} h {faltam % 3600 // 60:02d} min"
@@ -227,46 +573,36 @@ class App:
             resto = f"{(faltam + 59) // 60} min"
         else:
             resto = f"{faltam} s"
-        return f"⏸  {p['motivo']} · volta às {p['ate']:%H:%M} (faltam {resto})"
+        return f"Pausado ({p['motivo']}) até {p['ate']:%H:%M}, faltam {resto}"
 
     def _atualizar_pausa_ui(self):
         sem_auto = config.apps_para_detectar(self.cfg) is None
         if self.pausa:
             self.info.set(self._texto_pausa())
-            self.faixa_info.configure(fg_color=tema.DESTAQUE["laranja"], border_width=1,
-                                      border_color=tema.PILULAS["laranja"][2])
-            self.lbl_info.configure(text_color=tema.PILULAS["laranja"][1])
-            self.btn_pausa.configure(text="▶  Retomar", fg_color=tema.PRIMARIO, hover_color=tema.PRIMARIO_HOVER,
-                                     text_color=tema.TEXTO_PRIMARIO, border_width=0, state="normal")
+            self.lbl_info.configure(style="AlertaCor.TLabel")
+            self.btn_pausa.configure(text="Retomar", style="Primario.TButton")
+            self.btn_pausa.state(["!disabled"])
             if self.pausa["ate"]:
-                self.btn_mais.pack(side="right", padx=8)
+                self.btn_mais.pack(side="right")
             else:
                 self.btn_mais.pack_forget()
         else:
             self.info.set(texto_automatico(self.cfg))
-            self.faixa_info.configure(fg_color="transparent", border_width=0)
-            self.lbl_info.configure(text_color=CINZA_TXT)
-            self.btn_pausa.configure(text="⏸  Pausar", fg_color=tema.FUNDO, hover_color=tema.HOVER,
-                                     text_color=tema.TEXTO, border_width=1,
-                                     state="disabled" if sem_auto else "normal")
+            self.lbl_info.configure(style="Pequeno.TLabel")
+            self.btn_pausa.configure(text="Pausar", style="TButton")
+            self.btn_pausa.state(["disabled"] if sem_auto else ["!disabled"])
             self.btn_mais.pack_forget()
         if hasattr(self, "btn_detectar"):
-            self.btn_detectar.configure(state="disabled" if sem_auto else "normal")
-        if hasattr(self, "sw_auto"):
-            if self._auto_ativa():
-                self.var_auto.set(True)
-                self.lbl_auto.configure(text="Pausada no momento" if self.pausa else
-                                        "Começa sozinha quando o softphone tocar")
-            else:
-                self.var_auto.set(False)
-                self.lbl_auto.configure(text="Desligada: você inicia a gravação")
+            self.btn_detectar.state(["disabled"] if sem_auto else ["!disabled"])
+        if hasattr(self, "var_auto"):
+            self.var_auto.set(self._auto_ativa())
         self._estado_ocioso()
 
     def clique_pausa(self):
         if self.pausa:
             self.retomar()
         else:
-            PainelPausa(self.root, self.pausar)
+            self.janela_pausa = PainelPausa(self.root, self.pausar)
 
     def forcar_deteccao(self):
         """Botão Detectar agora: tira a pausa, reinicia a detecção e, se o softphone
@@ -281,8 +617,8 @@ class App:
             self.retomar()
         self.monitor.reiniciar()
         agora = time.time()
-        som = sessoes.som_dos_programas()
-        self.monitor.atualizar(agora, sistema.outros_apps_no_microfone(), som)
+        _t, apps, som = sinais.leitor().agora()
+        self.monitor.atualizar(agora, apps, som)
         log.info("Detecção reiniciada pelo usuário (botão Detectar agora).")
         if som is None:
             self.status.set("O Windows não informou o som dos programas. Use Iniciar gravação.")
@@ -298,14 +634,17 @@ class App:
             log.info("Pausa estendida em %d min (até %s).", minutos, f"{self.pausa['ate']:%H:%M}")
             self._atualizar_pausa_ui()
 
-    def pausar(self, motivo, minutos):
+    def pausar(self, motivo, minutos, automatica=False, titulo=""):
         if config.apps_para_detectar(self.cfg) is None:
             self.status.set("A gravação automática já está desligada.")
             return
         agora = datetime.datetime.now()
         ate = agora + datetime.timedelta(minutes=minutos) if minutos else None
-        self.pausa = {"motivo": motivo, "ate": ate, "desde": agora}
-        log.info("Pausa: %s (%s).", motivo, f"até {ate:%H:%M}" if ate else "até retomar")
+        self.pausa = {"motivo": motivo, "ate": ate, "desde": agora, "auto": automatica, "titulo": titulo}
+        log.info("Pausa: %s (%s).", motivo, f"reunião aberta: {titulo}" if automatica else
+                 (f"até {ate:%H:%M}" if ate else "até retomar"))
+        if automatica:
+            self._notificar("Reunião aberta: gravação automática pausada até ela fechar.")
         self.status.set("Gravação automática pausada. Ligações não serão gravadas sozinhas.")
         self._atualizar_pausa_ui()
         if self.gravador and self.origem == "automático":
@@ -316,6 +655,9 @@ class App:
             return
         motivo = self.pausa["motivo"]
         minutos = int((datetime.datetime.now() - self.pausa["desde"]).total_seconds() // 60)
+        if self.pausa.get("auto") and not automatico:
+            # retomada à mão durante a reunião: não pausar de novo por causa da mesma janela
+            self.reuniao_ignorada = sinais.leitor().reuniao()
         self.pausa = None
         # volta a detectar do zero, sem bloqueio: a próxima ligação já é gravada
         self.monitor.reiniciar()
@@ -326,37 +668,34 @@ class App:
         self._bip("inicio")
         if automatico:
             self._notificar(f"Fim da pausa ({motivo}). As ligações voltam a ser gravadas.")
+            if self.status.get().startswith("Gravação automática retomada (fim da pausa: Reunião"):
+                self.status.set("Reunião encerrada: gravação automática retomada.")
         self._atualizar_pausa_ui()
 
     def _dialogo(self, titulo, largura, altura):
-        """Janela pequena no estilo do painel, centralizada sobre a principal."""
-        win = ctk.CTkToplevel(self.root, fg_color=tema.FUNDO)
-        win.title(titulo)
-        win.geometry(self._posicao_janela(largura, altura))
-        win.resizable(False, False)
-        win.attributes("-topmost", True)
-        return win
+        win = ui.janela(self.root, titulo, largura, altura)
+        quadro = ttk.Frame(win, padding=px(16))
+        quadro.pack(fill="both", expand=True)
+        return win, quadro
 
     def _perguntar_gravacao_em_andamento(self, motivo):
-        win = self._dialogo("Gravação em andamento", 380, 196)
-        tema.rotulo(win, "Há uma gravação automática em andamento", 15, True).pack(
-            anchor="w", padx=20, pady=(18, 4))
-        tema.rotulo(win, f"Se ela começou por causa da pausa ({motivo.lower()}), descarte.\n"
-                    "Se é uma ligação de cliente, continue gravando.", 12, suave=True).pack(anchor="w", padx=20)
-        linha = ctk.CTkFrame(win, fg_color="transparent")
-        linha.pack(fill="x", padx=20, pady=18, side="bottom")
+        win, q = self._dialogo("Gravação em andamento", 380, 170)
+        ttk.Label(q, text="Há uma gravação automática em andamento", style="Negrito.TLabel").pack(anchor="w")
+        ttk.Label(q, text=f"Se ela começou por causa da pausa ({motivo.lower()}), descarte. "
+                  "Se é uma ligação de cliente, continue gravando.", style="Suave.TLabel",
+                  wraplength=px(340), justify="left").pack(anchor="w", pady=(px(4), 0))
+        linha = ttk.Frame(q)
+        linha.pack(fill="x", side="bottom")
 
         def escolher(descartar):
             if win.winfo_exists():
                 win.destroy()
             if descartar and self.gravador and self.origem == "automático":
                 self.descartar_gravacao()
-            # continuar: a gravação segue e termina como as outras
 
-        tema.botao_primario(linha, "Continuar gravando", lambda: escolher(False), width=170,
-                            height=36).pack(side="right")
-        tema.botao_secundario(linha, "Descartar", lambda: escolher(True), width=110,
-                              text_color=tema.PERIGO).pack(side="right", padx=8)
+        ttk.Button(linha, text="Continuar gravando", style="Primario.TButton",
+                   command=lambda: escolher(False)).pack(side="right")
+        ttk.Button(linha, text="Descartar", command=lambda: escolher(True)).pack(side="right", padx=px(6))
         win.protocol("WM_DELETE_WINDOW", lambda: escolher(False))
 
     def descartar_gravacao(self):
@@ -371,6 +710,8 @@ class App:
         except Exception:
             log.exception("Erro ao parar a gravação")
         shutil.rmtree(pasta, ignore_errors=True)
+        self._extras_gravando(False)
+        self._alerta("")
         if self.janela_ticket is not None:
             try:
                 if self.janela_ticket.winfo_exists():
@@ -385,23 +726,22 @@ class App:
         self._estado_ocioso()
 
     def definir_estado(self, nome):
-        tipo, texto = ESTADOS[nome]
-        self.pilula.configurar(texto, tipo)
         if nome == "gravando":
-            self.btn.configure(text="■  Parar gravação", fg_color=tema.PERIGO, hover_color=tema.PERIGO_HOVER,
-                               text_color="#ffffff")
+            self.btn.configure(text="Parar gravação", style="PerigoGrande.TButton")
             if self.inicio:
-                self.pilula_hora.configurar(f"{self.origem.capitalize()} · {self.inicio:%H:%M}",
-                                            "verde" if self.origem == "automático" else "azul")
-                self.pilula_hora.pack(side="right")
+                self.lbl_origem.configure(text=f"{self.origem.capitalize()} · {self.inicio:%H:%M}")
         else:
-            self.btn.configure(text="●  Iniciar gravação", fg_color=tema.PRIMARIO, hover_color=tema.PRIMARIO_HOVER,
-                               text_color=tema.TEXTO_PRIMARIO)
-            self.pilula_hora.pack_forget()
+            self.btn.configure(text="Iniciar gravação", style="PrimarioGrande.TButton")
+            self.lbl_origem.configure(text="")
+        if nome == self.estado_atual:
+            return
+        self.estado_atual = nome
+        self.lbl_estado.configure(text=ESTADOS[nome])
+        self.cartao.configure(style=ui.estilo_estado(self.root, nome))
         if self.bandeja is not None:
             try:
-                self.bandeja.icon = tema.imagem_bandeja(nome)
-                self.bandeja.title = f"Gravador Estéreo - {texto.replace('● ', '').replace('⏸ ', '')}"
+                self.bandeja.icon = ui.imagem_bandeja(nome)
+                self.bandeja.title = f"Gravador Estéreo - {ESTADOS[nome]}"
             except Exception:
                 pass
 
@@ -427,7 +767,7 @@ class App:
         def fechar():
             self.configurando = False
 
-        Assistente(self.root, self.cfg, self.aplicar_config, ao_fechar=fechar)
+        self.janela_assistente = Assistente(self.root, self.cfg, self.aplicar_config, ao_fechar=fechar)
 
     def _auto_ativa(self):
         return self.cfg.get("inicio_automatico", True) and self.cfg["modo"] != "manual"
@@ -458,27 +798,19 @@ class App:
             return
         self.configurando = True
         self.mostrar()
+        estado_atalhos = dict(self.atalhos.estado)
+        self.atalhos.parar()  # libera as combinações para a captura de teclas em Programa
 
         def fechar():
             self.configurando = False
+            self._registrar_atalhos()
 
-        CentralConfiguracoes(self.root, self.cfg, self.aplicar_config, ao_fechar=fechar,
-                             abrir_assistente=self.abrir_assistente, ultima_gravacao=self.ultima)
-
-    def _posicao_janela(self, largura, altura):
-        """Centraliza um aviso sobre a janela principal; se ela estiver escondida, no meio da tela."""
-        self.root.update_idletasks()
-        if self.root.winfo_viewable():
-            x = self.root.winfo_rootx() + (self.root.winfo_width() - largura) // 2
-            y = self.root.winfo_rooty() + 120
-        else:
-            x = (self.root.winfo_screenwidth() - largura) // 2
-            y = (self.root.winfo_screenheight() - altura) // 3
-        return f"{largura}x{altura}+{max(0, x)}+{max(0, y)}"
+        self.janela_ajustes = CentralConfiguracoes(self.root, self.cfg, self.aplicar_config, ao_fechar=fechar,
+                             abrir_assistente=self.abrir_assistente, ultima_gravacao=self.ultima,
+                             estado_atalhos=estado_atalhos)
 
     def aplicar_config(self, novo, iniciar_com_windows):
         self.configurando = False
-        atalhos_antes = (self.cfg["atalho"], self.cfg.get("atalho_pausa"))
         self.cfg.clear()
         self.cfg.update(novo)
         try:
@@ -493,10 +825,12 @@ class App:
         except OSError:
             log.exception("Falha ao ajustar início com o Windows")
         self.root.attributes("-topmost", self.cfg.get("manter_na_frente", True))
-        tema.aplicar_tema(self.cfg.get("tema", "claro"))
-        if (self.cfg["atalho"], self.cfg.get("atalho_pausa")) != atalhos_antes:
-            self.ultima_txt.set(self._texto_atalhos())
-            self._registrar_atalhos()
+        ui.aplicar(self.root, self.cfg.get("tema", "claro"))
+        sinais.leitor().palavras_reuniao = tuple(self.cfg.get("palavras_reuniao", []))
+        if self.pre is not None:  # reabre com os dispositivos novos
+            self.pre.parar()
+            self.pre = None
+        self._registrar_atalhos()  # sempre: os atalhos ficam suspensos enquanto os ajustes estão abertos
         self.monitor = self._novo_monitor()
         self.monitor.suprimir()  # não gravar uma ligação de teste que ainda esteja aberta
         if config.apps_para_detectar(self.cfg) is None:
@@ -509,21 +843,20 @@ class App:
 
     # --------------------------------------------------------------- gravação
     def pedir_ticket_durante(self):
-        win = self._dialogo("Número do ticket", 340, 200)
-        tema.rotulo(win, "Gravando a ligação", 15, True).pack(anchor="w", padx=20, pady=(18, 2))
-        tema.rotulo(win, "Qual é o número do ticket?", 12, suave=True).pack(anchor="w", padx=20)
-        ent = tema.campo(win, self.ticket, justify="center", font=tema.fonte(18, True))
-        ent.pack(fill="x", padx=20, pady=12)
+        win, q = self._dialogo("Número do ticket", 320, 150)
+        ttk.Label(q, text="Qual é o número do ticket?", style="Negrito.TLabel").pack(anchor="w")
+        ent = ttk.Entry(q, textvariable=self.ticket, font=self.root.fontes["ticket"], style="Ticket.TEntry")
+        ent.pack(fill="x", pady=px(8))
         ent.bind("<Return>", lambda e: win.destroy())
-        tema.botao_primario(win, "OK", win.destroy, height=36).pack(fill="x", padx=20)
-        win.after(200, lambda: ent._entry.focus_force())
+        ttk.Button(q, text="OK", style="Primario.TButton", command=win.destroy).pack(anchor="e")
+        win.after(100, ent.focus_force)
         self.janela_ticket = win
 
     def pedir_ticket_final(self, inicio, concluir):
         """Pergunta o ticket depois da ligação SEM travar o programa: a próxima ligação
         continua sendo detectada. Sem resposta no tempo configurado, salva como 'Sem ticket'."""
         feito = {"ok": False}
-        win = self._dialogo("Número do ticket", 360, 220)
+        win, q = self._dialogo("Número do ticket", 360, 190)
 
         def fim(numero):
             if feito["ok"]:
@@ -540,32 +873,39 @@ class App:
 
         self.finalizadores.append(fim)
         win.protocol("WM_DELETE_WINDOW", lambda: fim(""))
-        tema.rotulo(win, f"Ligação das {inicio:%H:%M} encerrada", 15, True).pack(anchor="w", padx=20,
-                                                                                pady=(18, 2))
         espera = self.cfg.get("ticket_espera_min", 3)
-        extra = f" Sem resposta em {espera} min, salva sem ticket." if espera else ""
-        tema.rotulo(win, "Deseja informar o ticket antes de salvar?" + extra, 12, suave=True,
-                    wraplength=320).pack(anchor="w", padx=20)
-        var = ctk.StringVar()
-        ent = tema.campo(win, var, justify="center", font=tema.fonte(18, True))
-        ent.pack(fill="x", padx=20, pady=12)
+        ttk.Label(q, text=f"Ligação das {inicio:%H:%M} encerrada", style="Negrito.TLabel").pack(anchor="w")
+        ttk.Label(q, text="Informe o ticket antes de salvar." +
+                  (f" Sem resposta em {espera} min, salva sem ticket." if espera else ""),
+                  style="Suave.TLabel", wraplength=px(320), justify="left").pack(anchor="w")
+        var = tk.StringVar()
+        ent = ttk.Entry(q, textvariable=var, font=self.root.fontes["ticket"], style="Ticket.TEntry")
+        ent.pack(fill="x", pady=px(8))
         ent.bind("<Return>", lambda e: fim(var.get()))
-        linha = ctk.CTkFrame(win, fg_color="transparent")
-        linha.pack(fill="x", padx=20)
-        tema.botao_primario(linha, "Salvar", lambda: fim(var.get()), width=120, height=36).pack(side="right")
-        tema.botao_secundario(linha, "Salvar sem ticket", lambda: fim(""), width=140).pack(side="right", padx=8)
-        win.after(200, lambda: ent._entry.focus_force())
+        linha = ttk.Frame(q)
+        linha.pack(fill="x")
+        ttk.Button(linha, text="Salvar", style="Primario.TButton", command=lambda: fim(var.get())).pack(side="right")
+        ttk.Button(linha, text="Salvar sem ticket", command=lambda: fim("")).pack(side="right", padx=px(6))
+        win.after(100, ent.focus_force)
         if espera:
             win.after(espera * 60_000, lambda: fim(""))
 
     def iniciar(self, origem):
         if self.gravador or self.saindo:
             return
+        if not self._espaco_ok():
+            if origem == "automático":
+                self.monitor.suprimir()
+            return
         inicio = datetime.datetime.now()
-        pasta = tempfile.mkdtemp(prefix="gravador_estereo_")
+        pasta = recuperacao.criar_pasta(inicio, origem)
+        pre = None
+        if self.pre is not None:  # os últimos segundos antes da detecção entram no começo
+            pre = self.pre.parar()
+            self.pre = None
         g = audio.Gravador(self.cfg)
         try:
-            g.iniciar(pasta)
+            g.iniciar(pasta, pre=pre)
         except Exception as e:
             shutil.rmtree(pasta, ignore_errors=True)
             self.status.set(f"Não foi possível iniciar a gravação: {e}")
@@ -573,15 +913,25 @@ class App:
             if origem == "automático":
                 self.monitor.suprimir()  # não insistir até a ligação acabar
             return
+        if g.pre_seg:
+            inicio -= datetime.timedelta(seconds=g.pre_seg)
+            info = recuperacao.ler_info(pasta)
+            info["inicio"] = inicio.isoformat(timespec="seconds")
+            recuperacao.salvar_info(pasta, info)
         self.gravador, self.pasta_tmp, self.inicio, self.origem = g, pasta, inicio, origem
+        self.inicio_ts = time.time() - g.pre_seg
         self.monitor.iniciou(time.time(), origem == "automático")
         self.avisou_fim = False
         self.cortar_final = 0
+        self.alertas = set()
+        self._alerta("")
         self.ticket.set("")
         self.definir_estado("gravando")
+        self._extras_gravando(True)
+        self._oferecer_juntar()
         self.status.set(f"Microfone: {g.dispositivos['microfone']}\nSaída: {g.dispositivos['saida']}")
-        log.info("Gravação iniciada (%s). Mic=%r Saída=%r", origem, g.dispositivos["microfone"],
-                 g.dispositivos["saida"])
+        log.info("Gravação iniciada (%s). Mic=%r Saída=%r%s", origem, g.dispositivos["microfone"],
+                 g.dispositivos["saida"], f" (+{g.pre_seg:.1f} s de pré-gravação)" if g.pre_seg else "")
         self._bip("inicio")
         if self.cfg.get("pedir_ticket_inicio"):
             self.pedir_ticket_durante()
@@ -601,6 +951,16 @@ class App:
             g.parar()
         except Exception:
             log.exception("Erro ao parar a gravação")
+        self._extras_gravando(False)
+        self._alerta("")
+        anterior = self.ultima_info if self.juntar else None
+        self.juntar = False
+        info = {"inicio": inicio, "fim": fim_hora, "ticket": "", "pronto": threading.Event(), "ok": None}
+        self.ultima_info = info
+        notas = tuple(f"Áudio continuou em {d} às {datetime.datetime.fromtimestamp(t):%H:%M} "
+                      "(headset desconectado)." for t, d in g.trocas)
+        if g.pre_seg:
+            notas += (f"Inclui {g.pre_seg:.0f} s antes da detecção.",)
         self._bip("fim")
         log.info("Gravação parada (%s%s). Duração %s.", "automático" if automatico else "manual",
                  f": {motivo}" if motivo else "", _mmss((fim_hora - inicio).total_seconds()))
@@ -620,31 +980,52 @@ class App:
             self.status.set("Salvando a gravação...")
 
             def trabalho():
+                info["ok"] = False
                 try:
+                    juntar_com = None
+                    if anterior is not None:
+                        anterior["pronto"].wait(180)  # a anterior pode ainda estar sendo salva
+                        meta = recuperacao.ler_recente()
+                        if anterior.get("ok") and meta and meta.get("arquivo") == anterior.get("arquivo"):
+                            juntar_com = meta
+                        else:
+                            log.warning("Não deu para juntar com a gravação anterior; salvando separada.")
                     arquivo, avisos = audio.finalizar_gravacao(
                         pasta, self.cfg, numero, inicio, fim_hora, g.dispositivos or {}, origem,
                         progresso=lambda m: self.eventos.put(("status", m)),
-                        cortar_final_seg=cortar, descartar_sem_voz=descartar)
+                        cortar_final_seg=cortar, descartar_sem_voz=descartar and juntar_com is None,
+                        juntar_com=juntar_com, notas=notas)
                     if arquivo is None:
                         log.info("Gravação %s", avisos[0])
                         self.eventos.put(("status", "Gravação descartada: ninguém falou no microfone "
                                                     "(toque sem atendimento)."))
                         return
+                    meta = recuperacao.ler_recente() or {}
+                    info.update(ok=True, arquivo=meta.get("arquivo"), ticket=meta.get("ticket", numero))
                     self.ultima = arquivo
+                    rotulo = f"Ticket {info['ticket']}" if info["ticket"] else "Sem ticket"
                     msg = f"Salvo: {os.path.basename(arquivo)}"
+                    if juntar_com:
+                        msg = f"Juntada à ligação anterior: {os.path.basename(arquivo)}"
                     if avisos:
                         msg += "\nAtenção: " + "; ".join(avisos) + "."
                     self.eventos.put(("status", msg))
                     self.eventos.put(("ultima", f"Última: {os.path.basename(arquivo)}"))
+                    self.eventos.put(("notificar", f"Salvo: {rotulo} ({_mmss((fim_hora - inicio).total_seconds())})."
+                                                   " Clique em Gravações para ouvir ou corrigir."))
                     log.info("Salvo: %s %s", arquivo, avisos or "")
                 except Exception as e:
                     log.exception("Falha ao salvar a gravação de %s", pasta)
-                    self.eventos.put(("status", f"Erro ao salvar. Arquivos brutos em {pasta}. ({e})"))
+                    self.eventos.put(("status", f"Erro ao salvar. A gravação será oferecida para recuperação "
+                                                f"na próxima abertura. ({e})"))
                 finally:
+                    info["pronto"].set()
                     self.eventos.put(("salvo", None))
             threading.Thread(target=trabalho, daemon=True).start()
 
         numero = audio.limpar_ticket(self.ticket.get())
+        if not numero and anterior is not None and anterior.get("ticket"):
+            numero = anterior["ticket"]  # retorno juntado: herda o ticket da anterior
         self.ticket.set("")  # campo limpo para a próxima ligação
         sem_voz = descartar and g.ultima_voz_analista() is None
         perguntar = self.cfg.get("perguntar_ticket_final", True)
@@ -681,6 +1062,9 @@ class App:
 
     def sair(self):
         self.saindo = True
+        if self.pre is not None:
+            self.pre.parar()
+            self.pre = None
         if self.gravador:
             self.parar()
         for fim in list(self.finalizadores):
@@ -691,6 +1075,7 @@ class App:
         try:
             self._processar_eventos()
             if self.saindo and not self.gravador and self.pendentes == 0:
+                self.atalhos.parar()
                 if self.bandeja is not None:
                     try:
                         self.bandeja.stop()
@@ -701,6 +1086,23 @@ class App:
                 return
             if self.gravador and self.inicio:
                 self.tempo.set(_mmss((datetime.datetime.now() - self.inicio).total_seconds()))
+                # ponto "ao vivo": pisca a cada meio segundo enquanto grava
+                ui.ponto_piscar(self.root, int(time.time() * 2) % 2 == 0)
+                for chave, nivel in zip(("mic", "saida"), self.gravador.niveis()):
+                    self.medidores[chave]["value"] = min(100, (nivel ** 0.5) * 140)
+            agora_s = time.time()
+            if agora_s - self.ultimo_seg >= 1:
+                self.ultimo_seg = agora_s
+                if self.gravador and self.inicio:
+                    self._verificar_gravando(agora_s)
+                self._verificar_clipboard()
+                self._gerenciar_pre(agora_s)
+                self._verificar_reuniao(agora_s)
+                if agora_s - self.ultima_limpeza > 60:
+                    self.ultima_limpeza = agora_s
+                    recuperacao.limpar_recente(10)
+                if agora_s - self.ultima_lgpd > 6 * 3600 and self.cfg["assistente_concluido"]:
+                    self.verificar_lgpd()
             if self.pausa and self.pausa["ate"] and datetime.datetime.now() >= self.pausa["ate"]:
                 self.retomar(automatico=True)
             elif self.pausa:
@@ -742,6 +1144,8 @@ class App:
                     self.status.set(valor)
                 elif tipo == "ultima":
                     self.ultima_txt.set(valor)
+                elif tipo == "notificar":
+                    self._notificar(valor)
                 elif tipo == "salvo":
                     self.pendentes = max(0, self.pendentes - 1)
                     self._estado_ocioso()
@@ -769,8 +1173,9 @@ class App:
         if config.apps_para_detectar(self.cfg) is None or self.configurando or self.saindo:
             self.sinal.set("" if not self.configurando else "Detecção parada durante a configuração")
             return
-        apps = sistema.outros_apps_no_microfone()
-        som = sessoes.som_dos_programas()
+        lido_em, apps, som = sinais.leitor().ultimo()
+        if not lido_em:
+            return  # primeira leitura ainda não chegou
         g = self.gravador
         decisao = self.monitor.atualizar(
             agora, apps, som,
@@ -780,15 +1185,15 @@ class App:
 
         # registra no log só quando algum sinal muda (para diagnóstico)
         com_som = sum(m.historico_som) >= m.segundos_com_som
-        sinais = (m.mic_aberto, com_som, m.sessao_ativa, som is None)
-        if sinais != self.sinais_antes:
+        estado_sinais = (m.mic_aberto, com_som, m.sessao_ativa, som is None)
+        if estado_sinais != self.sinais_antes:
             log.info("Sinais: microfone do softphone %s; som do softphone %s; saída de áudio %s%s. "
                      "Programas no microfone: %s",
                      "aberto" if m.mic_aberto else "fechado", "tocando" if com_som else "em silêncio",
                      "aberta" if m.sessao_ativa else "fechada",
                      " (som dos programas indisponível)" if som is None else "",
                      [deteccao.nome_programa(a) for a in apps])
-            self.sinais_antes = sinais
+            self.sinais_antes = estado_sinais
         # o que o gravador está ouvindo agora (linha de diagnóstico na janela)
         if som is None:
             self.sinal.set("Som dos programas indisponível nesta máquina")
@@ -829,93 +1234,62 @@ class App:
 
 # ------------------------------------------------------------------ painel de pausa
 OPCOES_PAUSA = (
-    # motivo, ícone, tempo sugerido (min; None = até retomar)
-    ("Reunião", "📅", 60),
-    ("Intervalo", "☕", 15),
-    ("Almoço", "🍽", 60),
-    ("Outro", "⏸", 30),
+    # motivo, tempo sugerido (min; None = até retomar)
+    ("Reunião", 60),
+    ("Intervalo", 15),
+    ("Almoço", 60),
+    ("Outro", 30),
 )
-DURACOES_PAUSA = (("15 min", 15), ("30 min", 30), ("1 h", 60), ("2 h", 120), ("Até eu retomar", None))
+DURACOES_PAUSA = (("15 min", 15), ("30 min", 30), ("1 h", 60), ("2 h", 120), ("Até retomar", None))
 
 
-class PainelPausa(ctk.CTkToplevel):
-    """Escolha do motivo (cartões) e do tempo (botões), com o horário de volta já calculado."""
+class PainelPausa:
+    """Motivo e tempo da pausa, com o horário de volta já calculado."""
 
     def __init__(self, master, ao_pausar):
-        super().__init__(master, fg_color=tema.FUNDO)
         self.ao_pausar = ao_pausar
-        self.title("Pausar gravação automática")
-        x = master.winfo_rootx() + 10
-        y = master.winfo_rooty() + 60
-        self.geometry(f"440x440+{x}+{y}")
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.bind("<Return>", lambda e: self.confirmar())
+        self.win = win = ui.janela(master, "Pausar gravação automática", 420, 250)
+        q = ttk.Frame(win, padding=px(16))
+        q.pack(fill="both", expand=True)
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.bind("<Return>", lambda e: self.confirmar())
+        ttk.Label(q, text="Ligações não serão gravadas sozinhas até a pausa acabar.",
+                  style="Suave.TLabel").pack(anchor="w")
+        ttk.Label(q, text="Motivo", style="Negrito.TLabel").pack(anchor="w", pady=(px(12), px(4)))
+        self.var_motivo = tk.StringVar(value="Reunião")
+        ui.segmentos(q, self.var_motivo, [m for m, _ in OPCOES_PAUSA], self._motivo).pack(anchor="w")
+        ttk.Label(q, text="Por quanto tempo?", style="Negrito.TLabel").pack(anchor="w", pady=(px(12), px(4)))
+        self.var_tempo = tk.StringVar()
+        ui.segmentos(q, self.var_tempo, [r for r, _ in DURACOES_PAUSA], self._resumo).pack(anchor="w")
+        self.lbl_resumo = ttk.Label(q, text="", style="Suave.TLabel")
+        self.lbl_resumo.pack(anchor="w", pady=(px(10), 0))
+        linha = ttk.Frame(q)
+        linha.pack(fill="x", side="bottom")
+        ttk.Button(linha, text="Pausar", style="Primario.TButton", command=self.confirmar).pack(side="right")
+        ttk.Button(linha, text="Cancelar", command=win.destroy).pack(side="right", padx=px(6))
+        self._motivo()
+        win.after(100, win.focus_force)
 
-        tema.rotulo(self, "Pausar a gravação automática", 17, True).pack(anchor="w", padx=20, pady=(18, 0))
-        tema.rotulo(self, "Ligações não serão gravadas sozinhas até a pausa acabar.", 12,
-                    suave=True).pack(anchor="w", padx=20)
-        tema.separador(self).pack(fill="x", pady=(14, 0))
-
-        tema.rotulo(self, "Motivo", 13, True).pack(anchor="w", padx=20, pady=(14, 8))
-        grade = ctk.CTkFrame(self, fg_color="transparent")
-        grade.pack(fill="x", padx=20)
-        grade.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="m")
-        self.cartoes = {}
-        for i, (motivo, icone, _min) in enumerate(OPCOES_PAUSA):
-            b = ctk.CTkButton(grade, text=f"{icone}\n{motivo}", height=70, corner_radius=10,
-                              font=tema.fonte(12, True), border_width=1, border_color=tema.BORDA,
-                              fg_color=tema.FUNDO, text_color=tema.TEXTO, hover_color=tema.HOVER,
-                              command=lambda m=motivo: self.escolher_motivo(m))
-            b.grid(row=0, column=i, padx=(0 if i == 0 else 6, 0), sticky="ew")
-            b.bind("<Double-Button-1>", lambda e, m=motivo: (self.escolher_motivo(m), self.confirmar()))
-            self.cartoes[motivo] = b
-
-        tema.rotulo(self, "Por quanto tempo?", 13, True).pack(anchor="w", padx=20, pady=(16, 8))
-        self.var_tempo = ctk.StringVar()
-        tema.segmentado(self, [r for r, _ in DURACOES_PAUSA], self.var_tempo,
-                        lambda _v: self._atualizar_resumo()).pack(anchor="w", padx=20)
-        self.resumo = tema.Pilula(self, "", "azul", 12)
-        self.resumo.pack(anchor="w", padx=20, pady=(12, 0))
-
-        rodape = ctk.CTkFrame(self, fg_color="transparent")
-        rodape.pack(fill="x", side="bottom", padx=20, pady=18)
-        tema.botao_primario(rodape, "⏸  Pausar", self.confirmar, width=150).pack(side="right")
-        tema.botao_secundario(rodape, "Cancelar", self.destroy, width=110, height=40).pack(side="right", padx=8)
-
-        self.motivo = None
-        self.escolher_motivo("Reunião")
-        self.after(150, self.focus_force)
-
-    def escolher_motivo(self, motivo):
-        self.motivo = motivo
-        for m, b in self.cartoes.items():
-            if m == motivo:
-                b.configure(fg_color=tema.PRIMARIO, hover_color=tema.PRIMARIO_HOVER, border_color=tema.PRIMARIO,
-                            text_color=tema.TEXTO_PRIMARIO)
-            else:
-                b.configure(fg_color=tema.FUNDO, hover_color=tema.HOVER, border_color=tema.BORDA,
-                            text_color=tema.TEXTO)
-        sugerido = next(mi for mo, _i, mi in OPCOES_PAUSA if mo == motivo)
+    def _motivo(self):
+        sugerido = dict(OPCOES_PAUSA)[self.var_motivo.get()]
         self.var_tempo.set(next(r for r, mi in DURACOES_PAUSA if mi == sugerido))
-        self._atualizar_resumo()
+        self._resumo()
 
     def _minutos(self):
         return dict(DURACOES_PAUSA)[self.var_tempo.get()]
 
-    def _atualizar_resumo(self):
+    def _resumo(self):
         minutos = self._minutos()
         if minutos is None:
-            texto = "Volta quando você clicar em Retomar"
+            texto = "Volta quando você clicar em Retomar."
         else:
             volta = datetime.datetime.now() + datetime.timedelta(minutes=minutos)
-            texto = f"Volta sozinha às {volta:%H:%M}"
-        self.resumo.configurar(texto)
+            texto = f"Volta sozinha às {volta:%H:%M}."
+        self.lbl_resumo.configure(text=texto)
 
     def confirmar(self):
-        motivo, minutos = self.motivo, self._minutos()
-        self.destroy()
+        motivo, minutos = self.var_motivo.get(), self._minutos()
+        self.win.destroy()
         self.ao_pausar(motivo, minutos)
 
 
@@ -938,7 +1312,7 @@ def criar_bandeja(eventos):
             pystray.MenuItem("Abrir gravações", lambda icon, item: eventos.put("pasta")),
             pystray.MenuItem("Sair", lambda icon, item: eventos.put("sair")),
         )
-        icone = pystray.Icon("GravadorEstereo", tema.imagem_bandeja("pronto"),
+        icone = pystray.Icon("GravadorEstereo", ui.imagem_bandeja("pronto"),
                              "Gravador Estéreo - Pronto", menu)
         icone.run_detached()
         return icone

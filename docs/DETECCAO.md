@@ -83,7 +83,18 @@ Uso:
 - `suprimir()`: depois de salvar a configuração (não gravar a ligação de teste).
 - `tocando_agora(agora, janela)`: usado pelo rodapé e pelo Detectar agora.
 
-## 8. Ligação de teste (assistente)
+## 8. Relação com as funções da 6.0
+
+A máquina de estados não mudou desde a 4.1. As funções novas ficam no app, em volta dela:
+
+| Função | Onde | Efeito na detecção |
+|---|---|---|
+| Pausa por reunião | `App._verificar_reuniao` | Pausa automática: o app ignora `"iniciar"`, como na pausa manual |
+| Pré-gravação | `App._gerenciar_pre` | Liga só com início automático ativo, sem pausa, sem gravação, fora dos Ajustes e fora da saída. Não interfere nos sinais (o próprio processo é excluído) |
+| Juntar retorno | `App._oferecer_juntar` | Nenhum: a gravação começa normalmente; a junção acontece ao salvar |
+| Troca de headset | `App._verificar_gravando` | A gravação continua; os instantes de último som passam a vir dos canais novos |
+
+## 9. Ligação de teste (assistente)
 
 `DetectorLigacao` observa a cada 0,5 s. Fases: aguardando início → aguardando fim → concluído.
 Identifica o programa pelo microfone (programa novo abrindo o microfone) ou pelo som

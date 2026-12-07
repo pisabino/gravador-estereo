@@ -1,6 +1,6 @@
 """Captura, monitor de nível, separação das vozes e gravação do MP3."""
-import csv
 import datetime
+import glob
 import os
 import queue
 import shutil
@@ -71,7 +71,7 @@ def encontrar_dispositivos(pa, nome_mic="", nome_saida=""):
     if saida is None:
         if nome_saida:
             raise RuntimeError(f"A saída '{nome_saida}' não está conectada. Confira o headset ou "
-                               "escolha outra em Configurar.")
+                               "escolha outra em Ajustes.")
         saida = pa.get_device_info_by_index(wasapi["defaultOutputDevice"])
     loopback = None
     for lb in pa.get_loopback_device_info_generator():
@@ -84,15 +84,18 @@ def encontrar_dispositivos(pa, nome_mic="", nome_saida=""):
     if mic is None:
         if nome_mic:
             raise RuntimeError(f"O microfone '{nome_mic}' não está conectado. Confira o headset ou "
-                               "escolha outro em Configurar.")
+                               "escolha outro em Ajustes.")
         mic = pa.get_device_info_by_index(wasapi["defaultInputDevice"])
     return mic, loopback, saida
 
 
 class CanalGravacao:
-    """Grava um dispositivo de entrada em WAV (int16, formato nativo) via fila."""
+    """Grava um dispositivo de entrada em WAV (int16, formato nativo) via fila.
 
-    def __init__(self, pa, dispositivo, caminho):
+    O arquivo vai para o disco a cada poucos segundos: se o programa cair, o áudio até ali
+    pode ser recuperado. `prefixo` (bytes no mesmo formato) entra no começo: é a pré-gravação."""
+
+    def __init__(self, pa, dispositivo, caminho, prefixo=b""):
         self.canais = max(1, int(dispositivo["maxInputChannels"]))
         self.taxa = int(dispositivo["defaultSampleRate"])
         self.fila = queue.Queue()
@@ -100,31 +103,53 @@ class CanalGravacao:
         self.wf.setnchannels(self.canais)
         self.wf.setsampwidth(2)
         self.wf.setframerate(self.taxa)
+        if prefixo:
+            self.wf.writeframes(prefixo)
         self.stream = pa.open(
             format=pyaudio.paInt16, channels=self.canais, rate=self.taxa, input=True,
             input_device_index=dispositivo["index"], frames_per_buffer=int(self.taxa * 0.05),
             stream_callback=self._callback, start=False,
         )
-        self.ultimo_som = None  # instante (time.time) do último trecho com som
+        self.ultimo_som = None    # instante (time.time) do último trecho com som
+        self.ultimo_bloco = None  # instante do último bloco recebido (detecta headset desconectado)
+        self.nivel = 0.0          # pico recente (0..1), para os medidores ao vivo
         self.thread = threading.Thread(target=self._escrever, daemon=True)
         self.thread.start()
 
     def _callback(self, dados, n, info, status):
         self.fila.put(dados)
+        agora = time.time()
+        self.ultimo_bloco = agora
         x = np.frombuffer(dados, dtype=np.int16)
-        if x.size and int(np.abs(x.astype(np.int32)).max()) >= LIMIAR_VOZ:
-            self.ultimo_som = time.time()
+        pico = int(np.abs(x.astype(np.int32)).max()) if x.size else 0
+        self.nivel = max(pico / 32768, self.nivel * 0.8)
+        if pico >= LIMIAR_VOZ:
+            self.ultimo_som = agora
         return (None, pyaudio.paContinue)
 
     def _escrever(self):
+        ultima_descarga = time.time()
         while True:
             dados = self.fila.get()
             if dados is None:
                 break
             self.wf.writeframes(dados)
+            if time.time() - ultima_descarga > 3:
+                ultima_descarga = time.time()
+                try:
+                    self.wf._file.flush()
+                    os.fsync(self.wf._file.fileno())
+                except (AttributeError, OSError, ValueError):
+                    pass
+
+    def nivel_atual(self):
+        if self.ultimo_bloco is None or time.time() - self.ultimo_bloco > 0.5:
+            return 0.0
+        return self.nivel
 
     def iniciar(self):
         self.stream.start_stream()
+        self.ultimo_bloco = time.time()
 
     def parar(self):
         try:
@@ -159,32 +184,83 @@ class GeradorSilencio:
 
 
 class Gravador:
+    """Microfone (analista) + loopback da saída (cliente), em partes: se o headset for
+    desconectado, `reabrir()` continua a gravação no dispositivo padrão num arquivo novo
+    (_bruto_analista_2.wav ...); ao salvar, as partes são emendadas."""
+
     def __init__(self, cfg):
         self.cfg = cfg
         self.pa = None
         self.canais = []
         self.silencio = None
         self.dispositivos = None
+        self.parte = 0
+        self.pasta = None
+        self.pre_seg = 0.0
+        self.trocas = []  # (instante, descrição) de cada troca de dispositivo
 
-    def iniciar(self, pasta):
+    def _abrir(self, nome_mic, nome_saida, pre=None):
+        self.pa = pyaudio.PyAudio()
+        mic, loopback, saida = encontrar_dispositivos(self.pa, nome_mic, nome_saida)
+        self.dispositivos = {"microfone": mic["name"], "saida": saida["name"]}
+        self.silencio = GeradorSilencio(self.pa, saida)
+        self.silencio.iniciar()
+        self.parte += 1
+        sufixo = "" if self.parte == 1 else f"_{self.parte}"
+        prefixos = {"analista": b"", "cliente": b""}
+        if pre:
+            # só aproveita a pré-gravação se o formato for o mesmo do dispositivo
+            for papel, dev in (("analista", mic), ("cliente", loopback)):
+                b = pre.get(papel)
+                if b and b["nome"] == dev["name"] and b["taxa"] == int(dev["defaultSampleRate"]) \
+                        and b["canais"] == max(1, int(dev["maxInputChannels"])):
+                    prefixos[papel] = b["dados"]
+            if all(prefixos.values()):
+                self.pre_seg = min(len(b["dados"]) / (b["taxa"] * b["canais"] * 2) for b in pre.values())
+            else:
+                prefixos = {"analista": b"", "cliente": b""}
+        self.canais = [
+            CanalGravacao(self.pa, mic, os.path.join(self.pasta, f"_bruto_analista{sufixo}.wav"),
+                          prefixos["analista"]),
+            CanalGravacao(self.pa, loopback, os.path.join(self.pasta, f"_bruto_cliente{sufixo}.wav"),
+                          prefixos["cliente"]),
+        ]
+        for c in self.canais:
+            c.iniciar()
+
+    def iniciar(self, pasta, pre=None):
         if pyaudio is None:
             raise RuntimeError("Biblioteca de áudio não encontrada.")
-        self.pa = pyaudio.PyAudio()
+        self.pasta = pasta
         try:
-            mic, loopback, saida = encontrar_dispositivos(
-                self.pa, self.cfg["microfone"], self.cfg["saida"])
-            self.dispositivos = {"microfone": mic["name"], "saida": saida["name"]}
-            self.silencio = GeradorSilencio(self.pa, saida)
-            self.silencio.iniciar()
-            self.canais = [
-                CanalGravacao(self.pa, mic, os.path.join(pasta, "_bruto_analista.wav")),
-                CanalGravacao(self.pa, loopback, os.path.join(pasta, "_bruto_cliente.wav")),
-            ]
-            for c in self.canais:
-                c.iniciar()
+            self._abrir(self.cfg["microfone"], self.cfg["saida"], pre)
         except Exception:
             self.parar()
             raise
+
+    def reabrir(self):
+        """Headset desconectado: fecha a parte atual e continua no dispositivo configurado
+        (se voltou) ou no padrão do Windows. Retorna a descrição dos dispositivos novos."""
+        self._fechar()
+        try:
+            self._abrir(self.cfg["microfone"], self.cfg["saida"])
+        except Exception:
+            self._fechar()
+            self._abrir("", "")
+        descricao = f"{self.dispositivos['microfone']} / {self.dispositivos['saida']}"
+        self.trocas.append((time.time(), descricao))
+        return descricao
+
+    def sem_dados(self, segundos=3.0):
+        """Faixas que pararam de receber áudio (dispositivo desconectado)."""
+        agora = time.time()
+        return [papel for papel, c in zip(("microfone", "saída"), self.canais)
+                if c.ultimo_bloco is not None and agora - c.ultimo_bloco > segundos]
+
+    def niveis(self):
+        if len(self.canais) < 2:
+            return 0.0, 0.0
+        return self.canais[0].nivel_atual(), self.canais[1].nivel_atual()
 
     def ultima_voz_analista(self):
         return self.canais[0].ultimo_som if self.canais else None
@@ -192,7 +268,7 @@ class Gravador:
     def ultimo_som_saida(self):
         return self.canais[1].ultimo_som if len(self.canais) > 1 else None
 
-    def parar(self):
+    def _fechar(self):
         for c in self.canais:
             try:
                 c.parar()
@@ -206,10 +282,100 @@ class Gravador:
                 pass
             self.silencio = None
         if self.pa:
-            self.pa.terminate()
+            try:
+                self.pa.terminate()
+            except Exception:
+                pass
             self.pa = None
 
+    def parar(self):
+        self._fechar()
 
+
+class PreGravador:
+    """Mantém os últimos segundos de microfone e saída na memória enquanto o gravador aguarda.
+    Quando a ligação é detectada, esse trecho entra no começo da gravação (o "Alô" não se perde).
+    Deixa o microfone aberto o tempo todo: por isso é uma opção."""
+
+    def __init__(self, cfg, segundos=5):
+        if pyaudio is None:
+            raise RuntimeError("Biblioteca de áudio não encontrada.")
+        from collections import deque
+        self.pa = pyaudio.PyAudio()
+        self.buffers = {}
+        self.streams = []
+        self.silencio = None
+        self.ultimo_bloco = time.time()
+        try:
+            mic, loopback, saida = encontrar_dispositivos(self.pa, cfg["microfone"], cfg["saida"])
+            self.silencio = GeradorSilencio(self.pa, saida)
+            self.silencio.iniciar()
+            for papel, dev in (("analista", mic), ("cliente", loopback)):
+                canais = max(1, int(dev["maxInputChannels"]))
+                taxa = int(dev["defaultSampleRate"])
+                buf = {"nome": dev["name"], "canais": canais, "taxa": taxa, "partes": deque(), "bytes": 0,
+                       "limite": int(segundos * taxa) * canais * 2}
+                self.buffers[papel] = buf
+                st = self.pa.open(format=pyaudio.paInt16, channels=canais, rate=taxa, input=True,
+                                  input_device_index=dev["index"], frames_per_buffer=int(taxa * 0.05),
+                                  stream_callback=self._cb(buf), start=True)
+                self.streams.append(st)
+        except Exception:
+            self.parar()
+            raise
+
+    def _cb(self, buf):
+        def cb(dados, n, info, status):
+            buf["partes"].append(dados)
+            buf["bytes"] += len(dados)
+            while buf["bytes"] > buf["limite"] and len(buf["partes"]) > 1:
+                buf["bytes"] -= len(buf["partes"].popleft())
+            self.ultimo_bloco = time.time()
+            return (None, pyaudio.paContinue)
+        return cb
+
+    def vivo(self):
+        return time.time() - self.ultimo_bloco < 3
+
+    def parar(self):
+        """Fecha tudo e devolve os trechos guardados, alinhados pelo fim (mesma duração)."""
+        for st in self.streams:
+            try:
+                st.stop_stream()
+                st.close()
+            except Exception:
+                pass
+        self.streams = []
+        if self.silencio:
+            try:
+                self.silencio.parar()
+            except Exception:
+                pass
+            self.silencio = None
+        if self.pa:
+            try:
+                self.pa.terminate()
+            except Exception:
+                pass
+            self.pa = None
+        return alinhar_pre(self.buffers)
+
+
+def alinhar_pre(buffers):
+    """Corta os dois trechos para a mesma duração (os últimos N segundos de cada um)."""
+    if set(buffers) != {"analista", "cliente"}:
+        return None
+    duracoes = {p: b["bytes"] / (b["taxa"] * b["canais"] * 2) for p, b in buffers.items()}
+    dur = min(duracoes.values())
+    if dur < 0.2:
+        return None
+    saida = {}
+    for p, b in buffers.items():
+        dados = b"".join(b["partes"])
+        quadro = b["canais"] * 2
+        manter = int(dur * b["taxa"]) * quadro
+        saida[p] = {"nome": b["nome"], "canais": b["canais"], "taxa": b["taxa"], "dados": dados[-manter:]}
+    return saida
 
 
 class MonitorNivel:
@@ -405,6 +571,46 @@ def separar_vozes(analista, cliente):
 
 
 
+def passa_alta(x, taxa=TAXA_SAIDA, corte=80):
+    """Tira o ronco grave e o deslocamento (DC) da faixa: subtrai a média móvel de ~1/corte s."""
+    x = np.asarray(x, dtype=np.float32)
+    n = max(3, int(taxa / corte))
+    if x.size < n * 2:
+        return x
+    c = np.cumsum(np.concatenate([[0.0], x.astype(np.float64)]))
+    media = (c[n:] - c[:-n]) / n
+    ini = (n - 1) // 2
+    media = np.concatenate([np.full(ini, media[0]), media, np.full(x.size - media.size - ini, media[-1])])
+    return (x - media).astype(np.float32)
+
+
+def normalizar(x, taxa=TAXA_SAIDA, alvo=3300.0, ganho_max=4.0, ganho_min=0.5):
+    """Leva a fala da faixa a um volume parecido (cerca de -20 dBFS de RMS na fala), com limite
+    suave para não estourar. Retorna (faixa, ganho_em_dB); ganho 0 se não há fala suficiente."""
+    x = np.asarray(x, dtype=np.float32)
+    n = taxa // 50
+    if x.size < n * 25:
+        return x, 0.0
+    blocos = x[: (x.size // n) * n].reshape(-1, n)
+    rms = np.sqrt((blocos.astype(np.float64) ** 2).mean(axis=1))
+    # fala = blocos bem acima do ruído de fundo, medidos em relação ao próprio sinal
+    # (assim uma voz baixa também é reconhecida e recebe ganho)
+    fala = rms[rms >= max(120.0, 0.3 * float(np.percentile(rms, 95)))]
+    if fala.size < 25:  # menos de 0,5 s de fala: deixa como está
+        return x, 0.0
+    nivel = float(np.sqrt((fala ** 2).mean()))
+    ganho = float(np.clip(alvo / max(nivel, 1.0), ganho_min, ganho_max))
+    y = x * ganho
+    limite, joelho = 32000.0, 24000.0
+    a = np.abs(y)
+    acima = a > joelho
+    if acima.any():
+        faixa = limite - joelho
+        a[acima] = joelho + faixa * np.tanh((a[acima] - joelho) / faixa)
+        y = np.sign(y) * a
+    return y.astype(np.float32), round(20 * float(np.log10(ganho)), 1)
+
+
 def _mmss(seg):
     seg = int(seg)
     h, r = divmod(seg, 3600)
@@ -495,16 +701,49 @@ def segundos_de_fala(x, taxa=TAXA_SAIDA):
     return float((rms >= 500).sum()) / 50
 
 
+def _partes(pasta_tmp, papel):
+    """Arquivos brutos de uma faixa em ordem: _bruto_x.wav, _bruto_x_2.wav, ..."""
+    primeiro = os.path.join(pasta_tmp, f"_bruto_{papel}.wav")
+    outros = glob.glob(os.path.join(pasta_tmp, f"_bruto_{papel}_*.wav"))
+    outros.sort(key=lambda c: int(os.path.splitext(c)[0].rsplit("_", 1)[1]))
+    return ([primeiro] if os.path.exists(primeiro) else []) + outros
+
+
+def _carregar_faixas(pasta_tmp):
+    """Converte as partes de cada faixa para 16 kHz e emenda, mantendo as duas alinhadas."""
+    partes = {p: _partes(pasta_tmp, p) for p in ("analista", "cliente")}
+    total = max(len(v) for v in partes.values())
+    faixas = {"analista": [], "cliente": []}
+    for i in range(total):
+        bloco = {}
+        for papel in ("analista", "cliente"):
+            if i < len(partes[papel]):
+                tmp16 = os.path.join(pasta_tmp, f"_{papel}_16k_{i + 1}.wav")
+                converter_para_mono16k(partes[papel][i], tmp16)
+                bloco[papel], _ = ler_mono(tmp16)
+            else:
+                bloco[papel] = np.zeros(0, dtype=np.int16)
+        n = max(b.size for b in bloco.values())
+        for papel, b in bloco.items():
+            faixas[papel].append(np.pad(b, (0, n - b.size)))
+    return {p: (np.concatenate(v) if v else np.zeros(0, dtype=np.int16)) for p, v in faixas.items()}
+
+
 def finalizar_gravacao(pasta_tmp, cfg, ticket, inicio, fim, dispositivos, origem,
-                       progresso=lambda msg: None, cortar_final_seg=0, descartar_sem_voz=False):
-    """Converte, separa as vozes, grava o MP3 estéreo e o registro. Retorna (arquivo, avisos).
-    arquivo = None quando a gravação é descartada (toque sem atendimento, sem fala do analista)."""
+                       progresso=lambda msg: None, cortar_final_seg=0, descartar_sem_voz=False,
+                       juntar_com=None, notas=()):
+    """Converte, separa as vozes, ajusta o volume, grava o MP3 estéreo e o registro.
+    Retorna (arquivo, avisos). arquivo = None quando a gravação é descartada (toque sem
+    atendimento, sem fala do analista).
+
+    juntar_com: dados da gravação anterior (recuperacao.ler_recente()) para emendar esta nela
+    (o cliente ligou de volta). O MP3 anterior é substituído e a linha do CSV é atualizada."""
+    from . import config, recuperacao, registro
     ticket = limpar_ticket(ticket)
-    faixas = {}
-    for papel in ("analista", "cliente"):
-        tmp16 = os.path.join(pasta_tmp, f"_{papel}_16k.wav")
-        converter_para_mono16k(os.path.join(pasta_tmp, f"_bruto_{papel}.wav"), tmp16)
-        faixas[papel], _ = ler_mono(tmp16)
+    faixas = _carregar_faixas(pasta_tmp)
+    if max(faixas["analista"].size, faixas["cliente"].size) < TAXA_SAIDA // 2:  # menos de 0,5 s: nada a salvar
+        shutil.rmtree(pasta_tmp, ignore_errors=True)
+        return None, ["descartada: a gravação ficou sem áudio (menos de meio segundo)"]
 
     if descartar_sem_voz and segundos_de_fala(faixas["analista"]) < 0.5:
         shutil.rmtree(pasta_tmp, ignore_errors=True)
@@ -527,40 +766,82 @@ def finalizar_gravacao(pasta_tmp, cfg, ticket, inicio, fim, dispositivos, origem
         a_limpo, c_limpo, sep = separar_vozes(analista[:n], cliente[:n])
         analista = np.concatenate([a_limpo, analista[n:]])
         cliente = np.concatenate([c_limpo, cliente[n:]])
-    duracao = max(analista.size, cliente.size) / TAXA_SAIDA
+    observ = [_descrever_separacao(sep)]
+    if cfg.get("normalizar_volume", True):
+        analista, ga = normalizar(passa_alta(analista))
+        cliente, gc = normalizar(passa_alta(cliente))
+        ajustes = [f"{nome} {g:+.0f} dB" for nome, g in (("analista", ga), ("cliente", gc)) if abs(g) >= 1]
+        if ajustes:
+            observ.append("Volume ajustado: " + ", ".join(ajustes) + ".")
 
     avisos = []
     if picos["analista"] < LIMIAR_SILENCIO:
         avisos.append("o microfone (analista) ficou sem áudio")
     if picos["cliente"] < LIMIAR_SILENCIO:
         avisos.append("a saída (cliente) ficou sem áudio")
+    observ.extend(notas)
+
+    # emendar no retorno: anterior + 1 s de silêncio + esta
+    anterior = None
+    analista_total, cliente_total = analista, cliente
+    if juntar_com:
+        try:
+            a0, _ = ler_mono(os.path.join(config.PASTA_RECENTE, "analista.wav"))
+            c0, _ = ler_mono(os.path.join(config.PASTA_RECENTE, "cliente.wav"))
+            pausa = np.zeros(TAXA_SAIDA, dtype=np.float32)
+            n0 = max(a0.size, c0.size)
+            analista_total = np.concatenate([np.pad(a0, (0, n0 - a0.size)).astype(np.float32), pausa, analista])
+            cliente_total = np.concatenate([np.pad(c0, (0, n0 - c0.size)).astype(np.float32), pausa, cliente])
+            anterior = juntar_com
+            ticket = ticket or anterior.get("ticket", "")
+        except (OSError, wave.Error, EOFError):
+            anterior = None
+    inicio_arq = datetime.datetime.fromisoformat(anterior["inicio"]) if anterior else inicio
+    duracao = max(analista_total.size, cliente_total.size) / TAXA_SAIDA
 
     progresso("Salvando o MP3...")
-    nome_pasta, nome = nome_amigavel(inicio, ticket)
+    nome_pasta, nome = nome_amigavel(inicio_arq, ticket)
     pasta_mes = os.path.join(cfg["pasta"], nome_pasta)
     os.makedirs(pasta_mes, exist_ok=True)
-    arquivo = caminho_livre(pasta_mes, nome)
+    arq_anterior = os.path.join(cfg["pasta"], anterior["arquivo"]) if anterior else None
+    if arq_anterior and os.path.splitext(os.path.basename(arq_anterior))[0].startswith(nome):
+        arquivo = arq_anterior  # mesmo nome: substitui
+    else:
+        arquivo = caminho_livre(pasta_mes, nome)
     titulo_ticket = f"ticket {ticket}" if ticket else "ligação sem ticket informado"
-    frase = (f"Áudio gravado do {titulo_ticket} em {inicio:%d/%m/%Y} às {inicio:%H:%M:%S}, "
+    frase = (f"Áudio gravado do {titulo_ticket} em {inicio_arq:%d/%m/%Y} às {inicio_arq:%H:%M:%S}, "
              f"duração {_mmss(duracao)}. Esquerda: Analista. Direita: Cliente.")
-    observacoes = " ".join(x for x in [_descrever_separacao(sep),
-                                       ("Atenção: " + "; ".join(avisos) + ".") if avisos else ""] if x)
-    salvar_mp3_estereo(arquivo, analista, cliente, TAXA_SAIDA, cfg["mp3_kbps"],
-                       titulo=f"{'Ticket ' + ticket if ticket else 'Sem ticket'} - {inicio:%d/%m/%Y %H:%M}",
+    observacoes = " ".join(x for x in observ + [("Atenção: " + "; ".join(avisos) + ".") if avisos else ""] if x)
+    salvar_mp3_estereo(arquivo, analista_total, cliente_total, TAXA_SAIDA, cfg["mp3_kbps"],
+                       titulo=f"{'Ticket ' + ticket if ticket else 'Sem ticket'} - {inicio_arq:%d/%m/%Y %H:%M}",
                        comentario=(frase + " " + observacoes).strip(),
-                       data_iso=f"{inicio:%Y-%m-%d}",
+                       data_iso=f"{inicio_arq:%Y-%m-%d}",
                        artista=f"Ticket {ticket}" if ticket else "Sem ticket")
+    if arq_anterior and os.path.normcase(arq_anterior) != os.path.normcase(arquivo):
+        try:
+            os.remove(arq_anterior)
+        except OSError:
+            pass
 
-    usuario = os.environ.get("USERNAME", "")
-    csv_path = os.path.join(cfg["pasta"], "registro_gravacoes.csv")
-    novo = not os.path.exists(csv_path)
-    with open(csv_path, "a", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f, delimiter=";")
-        if novo:
-            w.writerow(["Ticket", "Data", "Início", "Fim", "Duração", "Usuário",
-                        "Início da gravação", "Arquivo", "Observações"])
-        w.writerow([ticket, f"{inicio:%d/%m/%Y}", f"{inicio:%H:%M:%S}", f"{fim:%H:%M:%S}",
-                    _mmss(duracao), usuario, origem, os.path.relpath(arquivo, cfg["pasta"]), observacoes])
+    impressao = registro.hash_arquivo(arquivo)
+    rel = os.path.relpath(arquivo, cfg["pasta"])
+    linha = {"Ticket": ticket, "Data": f"{inicio_arq:%d/%m/%Y}", "Início": f"{inicio_arq:%H:%M:%S}",
+             "Fim": f"{fim:%H:%M:%S}", "Duração": _mmss(duracao), "Usuário": os.environ.get("USERNAME", ""),
+             "Início da gravação": origem, "Arquivo": rel, "Observações": observacoes, "SHA-256": impressao}
+    if anterior:
+        mudancas = {k: linha[k] for k in ("Ticket", "Fim", "Duração", "Arquivo", "SHA-256")}
+        nota = f"Inclui o retorno das {inicio:%H:%M}." + (f" {observacoes}" if observacoes else "")
+        if not registro.atualizar(cfg, anterior["arquivo"], mudancas, nota=nota):
+            registro.acrescentar(cfg, linha)
+    else:
+        registro.acrescentar(cfg, linha)
 
+    # guarda as faixas processadas por alguns minutos: se o cliente ligar de volta, dá para emendar
+    try:
+        recuperacao.guardar_recente(analista_total, cliente_total,
+                                    {"arquivo": rel, "inicio": inicio_arq.isoformat(timespec="seconds"),
+                                     "fim": fim.isoformat(timespec="seconds"), "ticket": ticket}, TAXA_SAIDA)
+    except Exception:
+        pass
     shutil.rmtree(pasta_tmp, ignore_errors=True)
     return arquivo, avisos

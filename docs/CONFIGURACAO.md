@@ -13,6 +13,8 @@ Modelo comentado: `../config.ini.exemplo`.
 | microfone | parte do nome; vazio = padrão | vazio | Áudio |
 | saida | parte do nome; vazio = padrão | vazio | Áudio |
 | limpar_vazamento | bool | sim | Áudio |
+| normalizar_volume | bool | sim | Áudio |
+| alerta_canal_mudo | bool | sim | Áudio |
 | modo_softphone | detectar, chrome, edge, firefox, app, manual | detectar | softphone |
 | apps_ligacao | lista de .exe separada por vírgula | vazio | softphone (ligação de teste) |
 | segura_microfone | sim, nao, vazio (descobrir) | vazio | Diagnóstico (esquecer) |
@@ -26,12 +28,23 @@ Modelo comentado: `../config.ini.exemplo`.
 | silencio_fim_seg | inteiro ≥ 10 | 60 | Disparos |
 | espera_fim_seg | inteiro ≥ 1 | 4 | só no arquivo |
 | limite_seguranca_min | inteiro ≥ 0 (0 desliga) | 10 | Disparos |
+| pre_gravacao | bool | nao | Disparos (só com Início = Automático) |
+| pre_gravacao_seg | inteiro 1 a 15 | 5 | só no arquivo |
+| juntar_retorno | bool | sim | Disparos |
+| juntar_janela_seg | inteiro ≥ 10 | 60 | só no arquivo |
 | pedir_ticket_inicio | bool | nao | Ticket |
 | perguntar_ticket_final | bool | sim | Ticket |
 | ticket_espera_min | inteiro ≥ 0 (0 espera sempre) | 3 | Ticket |
-| pausa_atalho_min | inteiro ≥ 0 (0 até retomar) | 0 | Pausa e avisos |
-| sons | bool | sim | Pausa e avisos |
-| notificacoes | bool | sim | Pausa e avisos |
+| lembrar_ticket | bool | sim | Ticket |
+| sugerir_ticket_copiado | bool | sim | Ticket |
+| pausa_atalho_min | inteiro ≥ 0 (0 até retomar) | 0 | Pausa |
+| sons | bool | sim | Pausa |
+| notificacoes | bool | sim | Pausa |
+| pausa_reuniao | bool | sim | Pausa |
+| palavras_reuniao | lista separada por vírgula | vazio | Pausa ("Outras palavras") |
+| retencao_modo | perguntar, automatico, desligado | perguntar | LGPD |
+| retencao_dias | inteiro ≥ 1 (tela: 30, 60, 90, 180, 365) | 90 | LGPD |
+| retencao_adiada_ate | data ISO | vazio | definido por "Lembrar amanhã" |
 | manter_na_frente | bool | sim | Programa |
 | tema | claro, escuro, sistema | claro | Programa |
 | atalho | texto, ex.: ctrl+alt+g | ctrl+alt+g | Programa |
@@ -49,5 +62,16 @@ Mapeamentos da tela Disparos:
 | Ticket No fim / No início / Início e fim / Nunca | (pedir_ticket_inicio, perguntar_ticket_final) = (nao, sim) / (sim, nao) / (sim, sim) / (nao, nao) |
 
 Compatibilidade: `modo_automatico = nao` de versões antigas vira `modo_softphone = manual`.
+Um `config.ini` da 4.x ou 5.x continua valendo: as chaves novas assumem o padrão.
+Valor inválido em `retencao_modo` vira `perguntar`.
+Pastas de dados em `%APPDATA%\GravadorEstereo`:
+
+| Pasta ou arquivo | Uso |
+|---|---|
+| `config.ini` | Configuração do usuário |
+| `gravador.log` | Log (gira em 2 MB) |
+| `em_andamento\` | Uma pasta por gravação ainda não salva (recuperação) |
+| `recente\` | Faixas da última gravação por 10 min (juntar retorno) |
+
 Fora do config: log em `%APPDATA%\GravadorEstereo\gravador.log` (gira em 2 MB) e início com o Windows em
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GravadorEstereo` com `--minimizado`.

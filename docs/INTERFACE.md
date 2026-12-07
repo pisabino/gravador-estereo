@@ -1,54 +1,133 @@
 # Interface
 
-Visual copiado do Painel de Status da equipe de suporte. Cores e medidas: `../design-tokens.json`.
-Telas de referência: `../capturas/`.
+Implementação: `src/g55/ui.py` (tema, formas e estilos), `app.py`, `configuracoes.py`, `assistente.py`, `historico.py`.
+Cores e medidas: `../design-tokens.json`. Telas de referência: `../capturas/` (prefixos `claro_` e `escuro_`).
 
-## 1. Linguagem visual
+## 1. Princípios
 
-- Fundo branco; cartões com borda 1 px `#e5e7eb` e raio 12.
-- Botão principal preto `#111111`, texto branco, raio 8. Secundário branco com borda.
-- Botões segmentados: trilho `#f3f4f6`, item escolhido preto com texto branco.
-- Etiquetas (pílulas) com fundo, texto e borda pastel: cinza, vermelho, laranja, azul, verde.
-- Chave liga/desliga desenhada como imagem 42 × 24 (trilho preto e bolinha branca quando ligada).
-  A chave nativa do CustomTkinter some sobre fundo branco.
-- Logo: quadrado preto arredondado com headset branco. O ícone da bandeja usa o mesmo desenho na cor do estado.
-- Fonte Segoe UI. Títulos em negrito; descrições em cinza `#6b7280`.
-- Tema escuro com os pares de cor do arquivo de tokens.
+- **Leve e nativa:** Tkinter/ttk (vem com o Python), tema base `clam` com estilos próprios. Nada de CustomTkinter.
+- **Paleta neutra** em tons de cinza; a cor aparece só no estado (cartão) e em avisos.
+- **Tema claro, escuro ou do sistema**, trocado na hora em todas as janelas abertas.
+- **Recursos do Windows** (ctypes, sem dependência):
+  - `SetProcessDpiAwareness(1)` antes de criar a janela (texto nítido com escala);
+  - `DwmSetWindowAttribute` 20 (ou 19) para a barra de título escura e 33 = 2 para cantos arredondados no Windows 11;
+  - registro `AppsUseLightTheme` para o tema do sistema;
+  - fonte Segoe UI (Semibold nos títulos e botões, Light no cronômetro).
+- Todas as medidas passam por `px(n)`: pixels lógicos a 96 dpi vezes a escala do monitor.
 
-## 2. Janela principal (400 × 624)
+## 2. Técnica de desenho (o que garante a leveza)
 
-1. Cabeçalho: logo 40 px, "Gravador Estéreo" / "Equipe de Suporte", pílula de estado
-   (Pronto cinza, ● Gravando vermelho, Salvando laranja, ⏸ Pausado azul). Separador.
-2. Cartão "Detecção automática" com descrição dinâmica e chave.
-3. Cartão "Chamada": pílula de origem e hora (verde automático, azul manual) durante a gravação;
-   cronômetro 42 px; status; campo Ticket centralizado; botão "● Iniciar gravação" (preto) ou
-   "■ Parar gravação" (vermelho).
-4. Faixa de informação: texto do modo; na pausa vira faixa laranja com motivo, hora de volta e "+15 min".
-5. Três botões: Pausar/Retomar (Retomar fica preto), Gravações, Ajustes.
-6. Rodapé cinza claro: sinal ao vivo, "Detectar agora", atalhos e versão (ou último arquivo salvo).
+1. Cada forma (botão, campo, aba, grupo, cartão de estado, chave, opção, barras) é uma imagem desenhada com o
+   Pillow em 4× e reduzida com `Image.BOX` (bordas suaves, sem halo).
+2. A imagem é **opaca**: assentada sobre a cor de fundo onde vai ficar (`_opaca`). O Tk só copia os pixels, sem
+   misturar transparência.
+3. A forma pequena é ampliada em 9 partes (`_nove_partes`) até o tamanho típico do controle (`TAMANHO`), para o
+   Tk usar um único ladrilho. O miolo tem sempre ao menos 1 px para esticar.
+4. Os elementos ttk (`element_create("image", ...)`) usam `border` igual ao raio + 2, `sticky="nswe"`,
+   largura e altura mínimas e `padding` de 2 px.
+5. Ao trocar o tema, as `PhotoImage` são redesenhadas no lugar com `paste`; nenhum controle é recriado.
+6. Os Ajustes montam as 9 abas uma vez. Áudio só abre o monitor de nível quando a aba fica visível.
 
-## 3. Ajustes (880 × 660)
+Medidas no ambiente de teste (6.0): janela principal cerca de 90 ms; Ajustes cerca de 25 ms; troca de aba até
+10 ms; troca de tema cerca de 20 ms; janela Gravações cerca de 10 ms.
 
-Menu lateral cinza claro (logo, "Ajustes", 8 itens, versão no pé); item ativo preto.
-Conteúdo com rolagem; cada página: título, descrição e grupos em cartões, cada opção numa linha
-(título, descrição, controle à direita ou embaixo). Rodapé fixo: "Assistente passo a passo",
-"Cancelar", "Salvar". Opções que não se aplicam ficam desabilitadas (ex.: Silêncio para encerrar só com
-Fim = Automático). Página Disparos começa com três cartões de perfil; o ativo ganha borda preta de 2 px.
+## 3. Componentes e estilos
 
-## 4. Assistente (620 × 600)
+| Componente | Estilo ttk | Aparência |
+|---|---|---|
+| Botão | `TButton` | Branco com borda `#e2e2e6`, raio 9. Escuro: `#33333a` com contorno `#62626d` e texto branco em seminegrito |
+| Botão principal | `Primario.TButton`, `PrimarioGrande.TButton` | Grafite com texto claro (escuro: invertido) |
+| Botão de perigo | `Perigo.TButton`, `PerigoGrande.TButton` | Vermelho `#e5484d` (escuro: `#c42b36`, texto branco a 5,6:1) |
+| Link | `Link.TButton` | Sem borda, na cor da barra inferior |
+| Campo e lista | `TEntry`, `TCombobox` | Raio 8; foco com contorno de 1,5 px na cor do texto |
+| Campo com lembrete | `Lembrete.TEntry` | Contorno âmbar de 1,5 px |
+| Chave liga/desliga | `TCheckbutton` | Imagem 34 × 20, trilho grafite ligado, cinza desligado |
+| Opção | `TRadiobutton` | Círculo desenhado |
+| Segmentos (chips) | `Segmento.TRadiobutton` via `ui.segmentos` | Escolhido em grafite |
+| Abas | `TNotebook.Tab` | Pílula; aba ativa com contorno |
+| Grupo | `ui.grupo` → `Grupo.TFrame` | Título discreto acima e contorno arredondado (raio 12) |
+| Cartão de estado | `Est{estado}.TFrame` | Raio 16, fundo e borda da cor do estado |
+| Medidor | `Medidor.Horizontal.TProgressbar` | Barra de 6 px, trilho branco e preenchimento na cor do ponto "gravando" |
+| Nível (assistente) | `Nivel.Horizontal.TProgressbar` | Barra de 8 px em cinza |
+| Lista | `Treeview`, `Treeview.Heading` | Sem bordas pesadas, cabeçalho em cinza suave |
 
-Cabeçalho com logo, "Configurar o gravador", pílula "Passo N de 5" e barra de progresso preta.
-Passos: Boas-vindas; Áudio (listas e barras de nível verdes); softphone (opções de rádio e ligação de teste);
-Gravações (pasta, qualidade, chaves); Resumo (tabela). Rodapé: Voltar e Avançar/Concluir.
+### Contraste mínimo no tema escuro (6.0.1)
 
-## 5. Diálogos
+Texto de botão ≥ 4,5:1, contorno do botão ≥ 2,9:1 sobre o fundo, texto desativado ≥ 4,5:1 (razão de contraste WCAG). Os botões do escuro usam seminegrito. Qualquer cor nova deve manter esses valores.
 
-- Pausa (440 × 440): quatro cartões de motivo (escolhido preto), segmentado de duração,
-  pílula azul "Volta sozinha às HH:MM", Cancelar e Pausar. Duplo clique no motivo pausa direto.
-- Ticket no fim (360 × 220): "Ligação das HH:MM encerrada", campo, "Salvar sem ticket" e "Salvar".
-- Gravação em andamento ao pausar: "Descartar" (texto vermelho) e "Continuar gravando" (preto).
+## 4. Estados
 
-## 6. Textos
+| Estado | Cartão (claro) | Texto | Ponto | Bandeja |
+|---|---|---|---|---|
+| Pronto | `#eefaf3` / borda `#cdeedb` | `#17663b` | `#2fb36a` | verde |
+| Gravando | `#fff1f2` / `#fdd5da` | `#b4233a` | `#ef4058` (pisca a cada 0,5 s) | vermelho |
+| Salvando | `#fff8eb` / `#f8e1b0` | `#93560a` | `#eea12c` | âmbar |
+| Pausado | `#eff4fc` / `#d3e0f5` | `#2d4f8c` | `#6d8fd0` | azul |
 
-Português do Brasil, frases curtas, sem termos internos. Estados e botões usam verbos no infinitivo
-("Iniciar gravação", "Detectar agora").
+No tema escuro, os mesmos estados em tons fechados (ver tokens).
+
+## 5. Janela principal
+
+Largura fixa (316 px de conteúdo + margens de 16); a altura acompanha o conteúdo. De cima para baixo:
+
+1. **Cartão de estado:** ponto + estado à esquerda; origem e hora à direita ("Automático · 12:09");
+   cronômetro grande; status (dispositivos, pausa, avisos). Durante a gravação, também:
+   - medidores "Você" e "Cliente";
+   - aviso em vermelho negrito (canal mudo, headset trocado);
+   - botão "Juntar com a ligação das HH:MM" (marcado: "Será juntada à das HH:MM · desfazer", em grafite).
+2. **Ticket:** rótulo, campo grande; abaixo, lembrete âmbar e "Usar o ticket copiado: N", quando houver.
+3. Botão grande: "Iniciar gravação" (grafite) ou "Parar gravação" (vermelho).
+4. **Grupo** com a chave "Detecção automática" e o texto do que está sendo ouvido; na pausa, o texto da pausa
+   em âmbar e o botão "+15 min".
+5. Três botões: Pausar/Retomar (Retomar em grafite), Gravações, Ajustes.
+6. **Barra inferior:** sinal ao vivo, "Detectar agora" (link), atalhos e versão (ou o último arquivo salvo).
+
+## 6. Ajustes (680 × altura da maior aba)
+
+Abas: Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, LGPD, Programa, Diagnóstico. Rodapé fixo:
+"Assistente passo a passo", "Cancelar", "Salvar". Esc fecha (ou só cancela a captura de atalho).
+
+| Aba | Conteúdo |
+|---|---|
+| Disparos | Perfil (segmentos Automático, Semiautomático, Manual); Início (como começa, sensibilidade, começar pelo microfone, descartar sem fala, incluir os 5 s anteriores); Fim (como termina, silêncio, aviso, limite, oferecer juntar) |
+| Ticket | Quando perguntar, se ninguém responder, lembrar depois de 1 min, sugerir ticket copiado; texto sobre o arquivo e o CSV |
+| Pausa | Duração da pausa pelo atalho; Reuniões (pausar sozinho, outras palavras); Avisos (bipe, notificações) |
+| Áudio | Microfone e saída com nível ao vivo; remover vazamento, equilibrar volume, avisar canal mudo |
+| softphone | Onde o softphone roda e ligação de teste |
+| Arquivos | Pasta e qualidade do MP3 |
+| LGPD | Ver `REGISTRO_E_LGPD.md` |
+| Programa | Tema, manter na frente, iniciar com o Windows, atalhos com captura de teclas |
+| Diagnóstico | Versão, modo observado, log, configuração, esquecer aprendizado, restaurar padrões |
+
+Opções que não se aplicam ficam desabilitadas (ex.: pré-gravação e sensibilidade com Início = Manual;
+"Outras palavras" com a pausa por reunião desligada; prazo com "Não excluir").
+
+### Captura de atalho (aba Programa)
+
+Botão-campo com a combinação atual ("Ctrl + Alt + G"). Clique: "Aperte as teclas...". Modificadores aparecem
+enquanto seguros; a tecla final é lida pelo código físico (Windows `keycode`), então AltGr e Shift no ABNT2 não
+alteram a letra. Exige um modificador e letra, número ou F1 a F12. Esc cancela só a captura. Uma etiqueta
+mostra: Livre, Funcionando, Usado por outro programa (o gravador vai ouvir o teclado), Não funcionou ou
+Combinação inválida.
+
+## 7. Outras janelas
+
+| Janela | Tamanho | Conteúdo |
+|---|---|---|
+| Assistente | 560 × 520 | "Passo N de 5" e barra de passos; Boas-vindas, Áudio, softphone, Gravações, Resumo; Voltar e Avançar/Concluir |
+| Pausar gravação automática | 420 × 250 | Motivo (segmentos), tempo (15 min a Até retomar), hora de volta, Cancelar e Pausar |
+| Gravações | 560 × 430 | Ver `REGISTRO_E_LGPD.md` |
+| Corrigir ticket | 340 × 170 | Campo, Cancelar e Salvar |
+| Número do ticket (fim) | 360 × 190 | "Ligação das HH:MM encerrada", campo, "Salvar sem ticket" e "Salvar" |
+| Gravação em andamento | 380 × 170 | Ao pausar com gravação automática: Descartar ou Continuar gravando |
+| Gravação não salva | 400 × 200 | "Recuperar gravação?", data, hora e duração; Depois, Descartar, Recuperar |
+| Prazo de guarda (LGPD) | 420 × 210 | Contagem, tamanho, data mais antiga; Lembrar amanhã, Excluir agora |
+
+Janelas secundárias: centralizadas sobre a principal, sem redimensionar, na frente (exceto Gravações),
+todas registradas para trocar de tema juntas.
+
+## 8. Textos
+
+Português do Brasil, frases curtas, sem termos internos. Botões com verbos no infinitivo
+("Iniciar gravação", "Detectar agora", "Excluir agora"). Avisos dizem o que conferir
+("Sem som do cliente há 20 s. Confira a saída de áudio (fone).").

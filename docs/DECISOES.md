@@ -13,6 +13,10 @@
 | 3.7 | Janela enxuta; pergunta do ticket no fim; central de configurações em abas |
 | 3.8 | Chave Detecção automática na janela principal |
 | 4.0 | Visual do Painel de Status; central de ajustes com 8 páginas e controle de cada disparo; atalhos editáveis; tema |
+| 4.1 | Desempenho, seletor sem piscar, atalhos com alternativa por teclado e captura de teclas, contraste do tema escuro |
+| 5.0 | Interface refeita em Tkinter/ttk (sem CustomTkinter), paleta neutra, modo escuro, recursos nativos do Windows |
+| 5.1 | Cantos arredondados (formas em imagem opaca esticadas em 9 partes), chave liga/desliga, cores suaves por estado |
+| 6.0 | Recuperação, pré-gravação, volume, SHA-256, troca de headset, medidores, canal mudo, lembrete e sugestão de ticket, janela Gravações, pausa por reunião, juntar retorno, prazo de guarda (LGPD) |
 
 ## 2. Decisões
 
@@ -24,17 +28,34 @@
 | Fim manual com aviso como padrão | O fim por silêncio gerava vários arquivos por atendimento |
 | Pergunta do ticket no fim, não modal | A janela no início não ficava na frente; a modal travava a detecção |
 | Excluir o próprio executável dos sinais | O gravador se detectava usando o microfone |
-| Chave liga/desliga desenhada em imagem | A chave nativa some sobre fundo branco |
+| Tkinter/ttk no lugar do CustomTkinter (5.0) | O CustomTkinter desenhava cada controle como imagem e pesava em hardware modesto (Ajustes: 475 ms na 4.1, 22 ms na 5.0) |
+| Formas opacas e grandes (5.1) | Imagem com transparência e miolo pequeno deixavam cada ação com cerca de 1 s de atraso |
+| Redução com `Image.BOX` | O LANCZOS criava um halo claro nas bordas |
+| Gancho de teclado só como alternativa | `RegisterHotKey` é o caminho padrão; o gancho entra só quando o Windows recusa a combinação |
+| Gravação em partes e `fsync` a cada 3 s (6.0) | Uma queda não pode levar a ligação inteira; uma troca de headset não pode parar a gravação |
+| Pasta de andamento em `%APPDATA%` (6.0) | A pasta temporária do Windows pode ser limpa por ferramentas de limpeza |
+| Pré-gravação desligada por padrão | Mantém o microfone aberto o tempo todo; quem liga escolhe |
+| Volume por RMS da fala, não por pico | Um estalo não pode definir o volume da ligação inteira |
+| Juntar retorno só por escolha do analista | Juntar sozinho poderia misturar dois clientes diferentes |
+| Pausa por reunião pelo título da janela | O Windows mede som por programa, não por aba; o título é o sinal disponível sem extensão no navegador |
+| Ticket copiado só como sugestão | O texto copiado pode não ser do cliente da ligação |
+| SHA-256 no CSV | Mostrar que o áudio não foi alterado depois de salvo |
+| Prazo configurável, padrão perguntar aos 90 dias | O decreto do SAC fixa um mínimo e a LGPD pede guardar só o necessário; a decisão final é do jurídico |
+| Exclusão sem Lixeira, CSV mantido | Excluir de fato o dado pessoal e manter o histórico das ligações sem a voz |
 | Chrome dedicado descartado | Não aplicável na operação |
 
 ## 3. Limitações
 
 - Só Windows 10/11.
 - O Windows mede som por programa, não por aba: reunião no mesmo navegador do softphone parece ligação.
-- A captura por processo exige o build 20348 e ainda não separa abas.
+  A pausa por reunião ajuda, mas só enxerga a aba que está na frente.
 - Com caixa de som, a separação reduz mas não elimina a voz do cliente no microfone.
 - "Sem fala" é medido por energia, não por reconhecimento de voz.
 - Áudio sem criptografia no disco local.
+- O SHA-256 fica no mesmo CSV que o usuário pode editar: mostra alteração acidental, não prova contra fraude.
+- A exclusão por prazo vale só para a pasta configurada na máquina; cópias feitas pelo usuário não são vistas.
+- Não testado num Windows real nesta versão: troca de headset, títulos das janelas de reunião, área de
+  transferência e tempo das telas em hardware modesto.
 
 ## 4. Próximos passos
 
@@ -42,8 +63,7 @@
    `branch_mask` (ramal), `call_id`, `call_status` e `call_url_audio`. Configuração em
    Admin > Configurações > Integrações. Validar com o administrador: valores de status, reenvio,
    autenticação da URL do áudio. Manual: (manual do fornecedor do softphone)
-2. Pausa automática quando houver janela com Meet, Teams ou Zoom no título.
-3. Transcrição local com Whisper (.txt ao lado do MP3).
-4. Prazo de guarda e limpeza automática, conforme política definida com o jurídico (LGPD).
-5. Motivo e resultado do atendimento no CSV.
-6. Hash do arquivo no CSV para integridade.
+2. Transcrição local com Whisper (.txt ao lado do MP3).
+3. Motivo e resultado do atendimento no CSV.
+4. Criptografia das gravações em repouso (por exemplo, pasta protegida pelo EFS ou BitLocker).
+5. Registro do SHA-256 fora da máquina, se a integridade precisar valer como prova.

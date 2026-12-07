@@ -14,6 +14,11 @@ PASTA_DADOS = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),
 CONFIG_PATH = os.path.join(PASTA_DADOS, "config.ini")
 CONFIG_EMPRESA = os.path.join(BASE_DIR, "config.ini")  # opcional: padrões distribuídos junto do .exe
 LOG_PATH = os.path.join(PASTA_DADOS, "gravador.log")
+# gravações em andamento (para recuperar depois de uma queda) e a última gravação processada
+# (guardada por alguns minutos para juntar com um retorno do cliente)
+PASTA_ANDAMENTO = os.path.join(PASTA_DADOS, "em_andamento")
+PASTA_RECENTE = os.path.join(PASTA_DADOS, "recente")
+RETENCAO_MODOS = ("perguntar", "automatico", "desligado")
 
 # Como o softphone roda na máquina -> quais programas indicam ligação em andamento
 MODOS = {
@@ -67,6 +72,20 @@ PADROES = {
     "sons": "sim",
     "notificacoes": "sim",
     "tema": "claro",
+    # v6.0
+    "pre_gravacao": "nao",
+    "pre_gravacao_seg": "5",
+    "normalizar_volume": "sim",
+    "alerta_canal_mudo": "sim",
+    "lembrar_ticket": "sim",
+    "sugerir_ticket_copiado": "sim",
+    "pausa_reuniao": "sim",
+    "palavras_reuniao": "",
+    "juntar_retorno": "sim",
+    "juntar_janela_seg": "60",
+    "retencao_modo": "perguntar",
+    "retencao_dias": "90",
+    "retencao_adiada_ate": "",
 }
 
 
@@ -174,6 +193,21 @@ def _tipar(bruto):
         "sons": _sim(bruto["sons"]),
         "notificacoes": _sim(bruto["notificacoes"]),
         "tema": bruto["tema"] if bruto["tema"] in ("claro", "escuro", "sistema") else "claro",
+        # guarda os segundos anteriores ao início (mantém o microfone aberto enquanto aguarda)
+        "pre_gravacao": _sim(bruto["pre_gravacao"]),
+        "pre_gravacao_seg": min(15, _inteiro(bruto["pre_gravacao_seg"], 5, 1)),
+        "normalizar_volume": _sim(bruto["normalizar_volume"]),
+        "alerta_canal_mudo": _sim(bruto["alerta_canal_mudo"]),
+        "lembrar_ticket": _sim(bruto["lembrar_ticket"]),
+        "sugerir_ticket_copiado": _sim(bruto["sugerir_ticket_copiado"]),
+        "pausa_reuniao": _sim(bruto["pausa_reuniao"]),
+        "palavras_reuniao": [p.strip() for p in bruto["palavras_reuniao"].split(",") if p.strip()],
+        "juntar_retorno": _sim(bruto["juntar_retorno"]),
+        "juntar_janela_seg": _inteiro(bruto["juntar_janela_seg"], 60, 10),
+        # LGPD: prazo de guarda das gravações
+        "retencao_modo": bruto["retencao_modo"] if bruto["retencao_modo"] in RETENCAO_MODOS else "perguntar",
+        "retencao_dias": _inteiro(bruto["retencao_dias"], 90, 1),
+        "retencao_adiada_ate": bruto["retencao_adiada_ate"].strip(),
     }
 
 
@@ -223,6 +257,19 @@ def salvar(cfg):
         "sons": _sn(cfg.get("sons", True)),
         "notificacoes": _sn(cfg.get("notificacoes", True)),
         "tema": cfg.get("tema", "claro"),
+        "pre_gravacao": _sn(cfg.get("pre_gravacao", False)),
+        "pre_gravacao_seg": str(cfg.get("pre_gravacao_seg", 5)),
+        "normalizar_volume": _sn(cfg.get("normalizar_volume", True)),
+        "alerta_canal_mudo": _sn(cfg.get("alerta_canal_mudo", True)),
+        "lembrar_ticket": _sn(cfg.get("lembrar_ticket", True)),
+        "sugerir_ticket_copiado": _sn(cfg.get("sugerir_ticket_copiado", True)),
+        "pausa_reuniao": _sn(cfg.get("pausa_reuniao", True)),
+        "palavras_reuniao": ", ".join(cfg.get("palavras_reuniao", [])),
+        "juntar_retorno": _sn(cfg.get("juntar_retorno", True)),
+        "juntar_janela_seg": str(cfg.get("juntar_janela_seg", 60)),
+        "retencao_modo": cfg.get("retencao_modo", "perguntar"),
+        "retencao_dias": str(cfg.get("retencao_dias", 90)),
+        "retencao_adiada_ate": cfg.get("retencao_adiada_ate", ""),
     }
     tmp = CONFIG_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

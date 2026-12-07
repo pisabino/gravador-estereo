@@ -2,7 +2,6 @@ PyAudioWPatch>=0.2.12
 numpy
 lameenc
 mutagen
-customtkinter
 pystray
 pillow
 pycaw

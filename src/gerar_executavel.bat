@@ -6,7 +6,7 @@ if not exist .venv_build py -m venv .venv_build
 call .venv_build\Scripts\activate.bat
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt pyinstaller || (echo Falha ao instalar dependencias. & pause & exit /b 1)
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name GravadorEstereo --icon icone.ico --add-data "icone.ico;." --collect-data customtkinter --collect-submodules g55 --collect-submodules pycaw --hidden-import comtypes.stream --hidden-import pystray._win32 --hidden-import pyaudiowpatch gravador_estereo.py || (echo Falha ao gerar o executavel. & pause & exit /b 1)
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name GravadorEstereo --icon icone.ico --add-data "icone.ico;." --collect-submodules g55 --collect-submodules pycaw --hidden-import comtypes.stream --hidden-import pystray._win32 --hidden-import pyaudiowpatch --hidden-import PIL.ImageTk gravador_estereo.py || (echo Falha ao gerar o executavel. & pause & exit /b 1)
 echo.
 echo Pronto: dist\GravadorEstereo.exe
 explorer dist

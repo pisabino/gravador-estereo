@@ -1,6 +1,117 @@
-# Gravador Estéreo · versão 4.0
+# Gravador Estéreo · versão 6.0.1
 
 Programa para Windows que grava as ligações do softphone num único MP3 estéreo, pede o número do ticket e registra ticket, data e hora. Funciona só na máquina, sem serviço pago.
+
+## O que mudou na versão 6.0.1
+
+**Mais contraste nos botões do tema escuro.** O tema claro não mudou.
+
+| Item (tema escuro) | Antes | Agora |
+|---|---|---|
+| Texto do botão vermelho (Parar gravação, Excluir agora) | 3,9:1 (3,4:1 com o mouse em cima) | 5,6:1 (6,7:1) |
+| Contorno dos botões sobre o fundo | 1,4:1 | 2,9:1 |
+| Texto dos botões | cinza-claro, peso normal | branco, seminegrito (Segoe UI Semibold) |
+| Texto de botão desativado | 3,3:1 | 5,6:1 |
+
+Os valores são a razão de contraste da WCAG. O mínimo recomendado para texto é 4,5:1 e, para contornos, 3:1.
+
+## O que mudou na versão 6.0
+
+### Gravação
+
+- **Nada se perde se o programa fechar.** O áudio vai para o disco a cada 3 s. Se o PC desligar ou o programa travar, ao abrir de novo aparece "Recuperar gravação?" com Recuperar, Descartar ou Depois. A gravação recuperada entra no CSV com início "recuperada".
+- **Pré-gravação (opcional):** guarda os 5 s anteriores ao início automático, para não perder o "alô". Liga em Ajustes > Disparos. O microfone fica aberto enquanto aguarda.
+- **Volume equilibrado:** ao salvar, as duas vozes ficam num volume parecido e o ruído grave (ar-condicionado, mesa) sai com um filtro de 80 Hz. Liga e desliga em Ajustes > Áudio.
+- **Espaço em disco:** abaixo de 1 GB livre, o gravador avisa. Abaixo de 100 MB, não inicia.
+- **SHA-256 no CSV:** cada gravação ganha a impressão digital do arquivo. Se o MP3 for alterado, ela deixa de bater.
+- **Troca de headset no meio da ligação:** se o headset desconectar, a gravação continua no dispositivo padrão e o aviso aparece no cartão. A troca fica anotada no CSV.
+
+### Indicação
+
+- **Medidores ao vivo** de "Você" e "Cliente" no cartão de gravação.
+- **Canal mudo:** se um lado ficar 20 s sem som enquanto o outro fala, aparece um aviso no cartão e uma notificação.
+- **Lembrete de ticket:** depois de 1 minuto com o campo vazio, ele ganha contorno âmbar.
+- **Janela Gravações** (botão Gravações): lista de hoje ou dos últimos 7 dias, com hora, ticket, duração e início. Dá para ouvir, mostrar na pasta e **corrigir o ticket**. A correção renomeia o arquivo, ajusta o MP3 e o CSV, e anota o ticket anterior.
+- **Notificação ao salvar**, com o ticket e a duração.
+
+### Comportamento
+
+- **Pausa em reunião:** se houver uma janela de Meet, Teams ou Zoom aberta, a gravação automática pausa sozinha e volta 10 s depois que a reunião fecha. O gravador olha o título das janelas. No navegador, vale a aba que está na frente. Dá para incluir outras palavras em Ajustes > Pausa.
+- **Retorno do cliente:** se uma nova gravação começar até 60 s depois da anterior, aparece "Juntar com a ligação das HH:MM". Ao marcar, as duas viram um único MP3, com o mesmo ticket.
+- **Ticket copiado:** se você copiar um número de ticket (ou um link do sistema de tickets) até 10 min antes ou durante a ligação, o gravador sugere usar esse número.
+
+### Prazo de guarda (LGPD)
+
+Nova aba **Ajustes > LGPD**:
+
+| Opção | O que faz |
+|---|---|
+| Perguntar antes de excluir (padrão) | mostra quantas gravações passaram do prazo e pede confirmação. "Lembrar amanhã" adia a pergunta |
+| Excluir automaticamente | exclui sozinho, sem perguntar |
+| Não excluir | não verifica |
+
+- Prazos: 30, 60, 90 (padrão), 180 dias ou 1 ano.
+- A verificação roda ao abrir o programa e a cada 6 horas. A aba mostra quantas gravações passaram do prazo e tem o botão "Excluir agora", com confirmação.
+- A exclusão é definitiva (não passa pela Lixeira). O `registro_gravacoes.csv` é mantido e a linha recebe a nota "Áudio excluído em dd/mm/aaaa".
+
+**Base do prazo de 90 dias.** O Decreto 13.135/2026 (art. 19) pede que o SAC dos setores regulados guarde as gravações por **no mínimo** 90 dias. A LGPD (Lei 13.709/2018, arts. 15 e 16) pede que dados pessoais, como a voz, sejam eliminados quando deixam de ser necessários. Os 90 dias são um ponto de partida, não um prazo fechado. **Valide o prazo e o modo de exclusão com o jurídico antes de colocar em uso.**
+
+### Testado e a validar
+
+- Testado com áudio simulado: partes do arquivo, recuperação, pré-gravação, volume, juntar, SHA-256, correção de ticket, exclusão por prazo, leitura de ticket copiado e detecção de reunião pelo título. Interface conferida nos temas claro e escuro: Ajustes em cerca de 25 ms e troca de aba em até 10 ms.
+- **Só dá para validar num Windows real:** troca de headset no meio da ligação, títulos das janelas de reunião, leitura da área de transferência e o tempo das telas em hardware modesto.
+
+## O que mudou na versão 5.1
+
+- **Visual mais moderno:**
+  - cantos arredondados em botões, campos, listas, abas (em formato de pílula), grupos e barras;
+  - chave liga/desliga no lugar da caixa de marcar;
+  - no Windows 11, a própria janela também fica com cantos arredondados.
+- **Cores suaves por estado:** o estado e o tempo ficam num cartão que muda de cor:
+
+  | Estado | Cor do cartão |
+  |---|---|
+  | Pronto | verde-claro |
+  | Gravando | rosa-claro, com o ponto piscando enquanto grava |
+  | Salvando | âmbar-claro |
+  | Pausado | azul-claro |
+
+  O botão de parar fica em vermelho suave. No tema escuro, as mesmas cores aparecem em tons fechados.
+- **Mesma leveza da 5.0:** janela principal em cerca de 90 ms, Ajustes em cerca de 16 ms e troca de aba em até 7 ms (medido no ambiente de teste).
+  - As formas são imagens pequenas desenhadas uma vez e esticadas pelo próprio Tk.
+  - As imagens não têm transparência: o Tk só as copia para a tela, sem misturar pixel a pixel com o fundo.
+
+## O que mudou na versão 5.0
+
+**Interface nova, leve e nativa.** A interface foi refeita com o Tkinter/ttk, que já vem com o Python. O CustomTkinter saiu do projeto: ele desenhava cada botão como imagem e pesava em máquinas simples.
+
+| Medida (mesma máquina) | 4.1 | 5.0 |
+|---|---|---|
+| Abrir a janela principal | 275 ms | 105 ms |
+| Abrir os Ajustes | 475 ms | 22 ms (as 8 abas) |
+| Trocar de aba nos Ajustes | até 20 ms | até 8 ms |
+| Trocar o tema | não era na hora | 6 ms |
+| Memória com a janela aberta | 51 MB | 45 MB |
+
+- **Paleta neutra** em tons de cinza, com tema claro, escuro ou do Windows (Ajustes > Programa > Tema). A cor aparece só no estado: verde pronto, vermelho gravando, âmbar salvando ou em pausa.
+- **Recursos do próprio Windows:**
+  - barra de título escura no tema escuro;
+  - texto nítido em telas com escala de 125% ou 150%;
+  - leitura do tema do sistema;
+  - fonte Segoe UI;
+  - seletores de pasta e de arquivo do Windows.
+- **Janela principal compacta:** estado e tempo, campo Ticket, um botão para gravar, a chave Detecção automática e os botões Pausar, Gravações e Ajustes. Embaixo ficam o sinal ao vivo e o Detectar agora.
+- **Ajustes em abas:** Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, Programa e Diagnóstico. As opções são as mesmas da 4.1, em listas de escolha e caixas de marcar.
+- **O resto não mudou:** detecção, gravação, ticket, pausa, atalhos e configuração continuam iguais, e o config.ini da 4.x continua valendo.
+- **Pacote menor:** o executável não leva mais o CustomTkinter.
+
+## O que mudou na versão 4.1
+
+- **Mais rápido.** A leitura do som dos programas e do microfone saiu da janela e roda em segundo plano. Antes ela travava a janela por um instante a cada segundo. As páginas dos Ajustes são montadas uma vez e depois só trocadas. A troca de página caiu de 50 a 250 ms para menos de 20 ms. As fontes passaram a ser reaproveitadas.
+- **Seletores sem piscar.** Os botões de opção (Sensibilidade, Início, Fim etc.) foram refeitos. Agora só o botão que muda é redesenhado.
+- **Atalhos mais confiáveis.** Se o Windows recusar a combinação porque outro programa já a usa, o gravador passa a ouvir o teclado direto e o atalho funciona mesmo assim. O motivo fica no log e na página Programa (Funcionando, Ouvindo o teclado ou Não funcionou). Se o atalho de gravar não funcionar, o rodapé da janela avisa.
+- **Captura de teclas.** Em Ajustes > Programa, clique no campo e aperte a combinação desejada. Esc cancela. Enquanto os Ajustes estão abertos, os atalhos ficam pausados para não disparar durante a captura.
+- **Tema escuro com mais contraste.** Cartões destacados do fundo, bordas e textos secundários mais claros, etiquetas mais fortes e chave desligada visível.
 
 ## O que mudou na versão 4.0
 
@@ -99,18 +210,9 @@ Correção feita a partir do `gravador.log` de uma máquina real com a extensão
 - Durante a pausa, o botão **Iniciar gravação** e o Ctrl+Alt+G continuam funcionando para gravar na mão.
 - **Firefox** entrou como opção no assistente.
 
-## Reuniões no Chrome: isole o softphone (recomendado)
+## Reuniões no mesmo navegador do softphone
 
-O gravador diferencia **programas**, não abas. Com o softphone e as reuniões no mesmo Chrome, ele não tem como saber qual som é de qual. A solução definitiva é deixar um navegador só para o softphone:
-
-1. Abra o **Microsoft Edge** (já vem no Windows).
-2. Instale a extensão do softphone pela Chrome Web Store. Na primeira vez, o Edge pede para permitir extensões de outras lojas.
-3. Faça login no softphone pelo Edge e use o Edge **só para o softphone**. As reuniões continuam no Chrome.
-4. No gravador: **Configurar > softphone > Microsoft Edge** e faça a ligação de teste.
-
-Pronto: reuniões, vídeos e qualquer outro som do Chrome deixam de iniciar gravações. A pausa continua útil para intervalos e almoço.
-
-Também existe extensão do softphone para Firefox, mas ela é mais antiga que a do Chrome. Se o Edge não puder ser usado, confirme com o suporte da softphone se a versão do Firefox atende.
+O gravador diferencia **programas**, não abas. Com o softphone e as reuniões no mesmo navegador, ele não tem como saber qual som é de qual. Antes de uma reunião, clique em **Pausar** (ou Ctrl+Alt+P) e escolha Reunião. Quem faz muitas reuniões pode usar o perfil **Manual** em Ajustes > Disparos.
 
 ## O que mudou na versão 3.1
 
@@ -121,7 +223,7 @@ Também existe extensão do softphone para Firefox, mas ela é mais antiga que a
 - **Toque não atendido** (ninguém falou no microfone) é descartado, sem perguntar ticket.
 - O log registra cada mudança dos sinais: microfone, som do softphone e saída de áudio.
 
-**Quem já usa a versão 3:** depois de atualizar, clique em **Configurar** e refaça a **ligação de teste** no passo softphone.
+**Quem já usa a versão 3:** depois de atualizar, abra **Ajustes > softphone** e refaça a **ligação de teste** no passo softphone.
 
 ## O que mudou na versão 3
 
@@ -152,15 +254,15 @@ Alguns antivírus desconfiam de executáveis novos gerados dessa forma. Se o ant
    3. **Gravações:** escolha a pasta, a qualidade e se ele deve abrir junto com o Windows.
 3. Clique em **Concluir**.
 
-Para mudar qualquer coisa depois, clique em **Configurar**.
+Para mudar qualquer coisa depois, clique em **Ajustes**. O botão **Assistente passo a passo**, dentro dos Ajustes, refaz a configuração inicial.
 
 ## No dia a dia
 
-1. Ao atender, a gravação **começa sozinha**, com um bipe agudo. Abre uma janelinha pedindo o **ticket**.
-2. Ao desligar, clique em **Parar gravação** (ou Ctrl+Alt+G). Se esquecer, o gravador avisa quando a ligação parecer encerrada. Com a chave "Parar sozinho" ligada, ela para sozinha.
-3. Se o ticket não foi informado durante a ligação, aparece uma pergunta ao lado da janela. Ela **não trava** a próxima ligação. Sem resposta em 3 minutos, salva como "Sem ticket".
+1. Ao atender, a gravação **começa sozinha**, com um bipe agudo. Digite o número no campo **Ticket** quando quiser.
+2. Ao desligar, clique em **Parar gravação** (ou Ctrl+Alt+G). Se esquecer, o gravador avisa quando a ligação parecer encerrada. No perfil Automático, ela para sozinha.
+3. Se o campo Ticket estiver vazio, aparece uma pergunta. Ela **não trava** a próxima ligação. Sem resposta em 3 minutos, salva como "Sem ticket".
 
-Também dá para gravar na mão: pelo botão, pelo atalho **Ctrl+Alt+G** ou pelo menu do ícone perto do relógio. Para reuniões e intervalos, use **Pausar gravação automática** ou **Ctrl+Alt+P**.
+Também dá para gravar na mão: pelo botão, pelo atalho **Ctrl+Alt+G** ou pelo menu do ícone perto do relógio. Para reuniões e intervalos, use **Pausar** ou **Ctrl+Alt+P**. Os atalhos podem ser trocados em Ajustes > Programa.
 
 ## Onde ficam as gravações
 
@@ -175,7 +277,9 @@ Gravações\
 
 - **Um MP3 por ligação.** O lado esquerdo tem a voz do analista e o direito, a voz do cliente.
 - Para achar uma ligação, digite o número do ticket na busca do Explorer.
-- O `registro_gravacoes.csv` abre no Excel e tem ticket, data, início, fim, duração, usuário e arquivo.
+- O `registro_gravacoes.csv` abre no Excel e tem ticket, data, início, fim, duração, usuário, arquivo, observações e SHA-256.
+- As gravações em andamento ficam em `%APPDATA%\GravadorEstereo\em_andamento` até serem salvas.
+- As gravações passam pelo prazo de guarda de Ajustes > LGPD (padrão: perguntar aos 90 dias).
 - O texto "Áudio gravado do ticket X em data e hora" também vai dentro do MP3 (Propriedades > Detalhes).
 - Tamanho por hora de ligação: Econômica cerca de 22 MB, Normal 29 MB, Alta 43 MB.
 

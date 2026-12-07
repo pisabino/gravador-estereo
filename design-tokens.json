@@ -1,191 +1,202 @@
 {
+  "observacao": "Gerado de src/g55/ui.py (Gravador Estéreo 6.0.1). Pixels lógicos a 96 dpi; multiplique pela escala do monitor.",
   "fonte": {
-    "familia_windows": "Segoe UI",
-    "tamanhos": {
-      "titulo_janela": 17,
-      "titulo_pagina": 19,
-      "secao": 13,
-      "texto": 13,
-      "descricao": 12,
-      "pequeno": 11,
-      "cronometro": 42,
-      "ticket": 18
+    "windows": "Segoe UI (títulos e botões em Segoe UI Semibold, cronômetro em Segoe UI Light)",
+    "outros": "DejaVu Sans",
+    "tamanho_base_pt": {
+      "windows": 10,
+      "outros": 9
+    },
+    "derivadas": {
+      "pequena": "base - 1",
+      "titulo": "base + 3",
+      "botao_grande": "base + 1",
+      "ticket": "base + 4",
+      "cronometro": "base + 20"
+    },
+    "botoes": "tema claro: peso normal; tema escuro: Segoe UI Semibold (texto claro sobre fundo escuro parece mais fino)"
+  },
+  "paleta": {
+    "claro": {
+      "fundo": "#f6f6f7",
+      "barra": "#ededef",
+      "cartao": "#ffffff",
+      "campo": "#ffffff",
+      "borda": "#e2e2e6",
+      "borda_forte": "#c4c4cb",
+      "texto": "#1c1c1f",
+      "suave": "#5c5c66",
+      "desativado": "#a3a3ab",
+      "botao": "#ffffff",
+      "botao_hover": "#f0f0f2",
+      "botao_press": "#e4e4e8",
+      "botao_texto": "#1c1c1f",
+      "botao_borda": "#e2e2e6",
+      "botao_borda_hover": "#c4c4cb",
+      "primario": "#2a2a2e",
+      "primario_hover": "#404046",
+      "primario_texto": "#fafafa",
+      "selecao": "#e4e4e8",
+      "trilho": "#d4d4da",
+      "perigo": "#c2253a",
+      "perigo_fundo": "#e5484d",
+      "perigo_hover": "#d63c42",
+      "ok": "#1e7a46",
+      "alerta": "#a35c00",
+      "nivel": "#71717a"
+    },
+    "escuro": {
+      "fundo": "#19191c",
+      "barra": "#141416",
+      "cartao": "#232327",
+      "campo": "#26262b",
+      "borda": "#34343b",
+      "borda_forte": "#4b4b54",
+      "texto": "#f2f2f4",
+      "suave": "#b4b4bd",
+      "desativado": "#90909a",
+      "botao": "#33333a",
+      "botao_hover": "#3d3d46",
+      "botao_press": "#474750",
+      "botao_texto": "#ffffff",
+      "botao_borda": "#62626d",
+      "botao_borda_hover": "#7c7c88",
+      "primario": "#ececef",
+      "primario_hover": "#ffffff",
+      "primario_texto": "#19191c",
+      "selecao": "#3a3a42",
+      "trilho": "#4a4a53",
+      "perigo": "#ff9aa2",
+      "perigo_fundo": "#c42b36",
+      "perigo_hover": "#b0232d",
+      "ok": "#7ee2a8",
+      "alerta": "#f5c46b",
+      "nivel": "#c4c4cc"
     }
   },
-  "cores": {
-    "fundo": {
-      "claro": "#ffffff",
-      "escuro": "#0b0b0c"
-    },
-    "fundo_suave": {
-      "claro": "#f9fafb",
-      "escuro": "#141416"
-    },
-    "borda": {
-      "claro": "#e5e7eb",
-      "escuro": "#2a2a2e"
-    },
-    "texto": {
-      "claro": "#111827",
-      "escuro": "#f4f4f5"
-    },
-    "texto_suave": {
-      "claro": "#6b7280",
-      "escuro": "#a1a1aa"
-    },
-    "hover": {
-      "claro": "#f3f4f6",
-      "escuro": "#232327"
-    },
-    "primario": {
-      "claro": "#111111",
-      "escuro": "#fafafa"
-    },
-    "primario_hover": {
-      "claro": "#2b2b2e",
-      "escuro": "#e4e4e7"
-    },
-    "texto_primario": {
-      "claro": "#ffffff",
-      "escuro": "#111111"
-    },
-    "perigo": {
-      "claro": "#dc2626",
-      "escuro": "#ef4444"
-    },
-    "perigo_hover": {
-      "claro": "#b91c1c",
-      "escuro": "#dc2626"
-    }
-  },
-  "pilulas": {
-    "azul": {
-      "fundo": {
-        "claro": "#eff6ff",
-        "escuro": "#172554"
+  "estados": {
+    "pronto": {
+      "claro": {
+        "fundo_cartao": "#eefaf3",
+        "borda_cartao": "#cdeedb",
+        "texto": "#17663b",
+        "ponto": "#2fb36a"
       },
-      "texto": {
-        "claro": "#1d4ed8",
-        "escuro": "#93c5fd"
-      },
-      "borda": {
-        "claro": "#dbeafe",
-        "escuro": "#1e3a8a"
+      "escuro": {
+        "fundo_cartao": "#15261d",
+        "borda_cartao": "#21412f",
+        "texto": "#8be0ae",
+        "ponto": "#3ccf7c"
       }
     },
-    "verde": {
-      "fundo": {
-        "claro": "#ecfdf5",
-        "escuro": "#052e16"
+    "gravando": {
+      "claro": {
+        "fundo_cartao": "#fff1f2",
+        "borda_cartao": "#fdd5da",
+        "texto": "#b4233a",
+        "ponto": "#ef4058"
       },
-      "texto": {
-        "claro": "#047857",
-        "escuro": "#6ee7b7"
-      },
-      "borda": {
-        "claro": "#a7f3d0",
-        "escuro": "#065f46"
+      "escuro": {
+        "fundo_cartao": "#2c1619",
+        "borda_cartao": "#4f2229",
+        "texto": "#ffa3ae",
+        "ponto": "#ff5468"
       }
     },
-    "laranja": {
-      "fundo": {
-        "claro": "#fff7ed",
-        "escuro": "#431407"
+    "salvando": {
+      "claro": {
+        "fundo_cartao": "#fff8eb",
+        "borda_cartao": "#f8e1b0",
+        "texto": "#93560a",
+        "ponto": "#eea12c"
       },
-      "texto": {
-        "claro": "#c2410c",
-        "escuro": "#fdba74"
-      },
-      "borda": {
-        "claro": "#fed7aa",
-        "escuro": "#7c2d12"
+      "escuro": {
+        "fundo_cartao": "#2a2213",
+        "borda_cartao": "#4a3a17",
+        "texto": "#f6cd7c",
+        "ponto": "#f3b23e"
       }
     },
-    "vermelho": {
-      "fundo": {
-        "claro": "#fef2f2",
-        "escuro": "#450a0a"
+    "pausado": {
+      "claro": {
+        "fundo_cartao": "#eff4fc",
+        "borda_cartao": "#d3e0f5",
+        "texto": "#2d4f8c",
+        "ponto": "#6d8fd0"
       },
-      "texto": {
-        "claro": "#dc2626",
-        "escuro": "#fca5a5"
-      },
-      "borda": {
-        "claro": "#fecaca",
-        "escuro": "#7f1d1d"
+      "escuro": {
+        "fundo_cartao": "#182132",
+        "borda_cartao": "#273752",
+        "texto": "#a9c3f0",
+        "ponto": "#7c9ee0"
       }
-    },
-    "cinza": {
-      "fundo": {
-        "claro": "#f3f4f6",
-        "escuro": "#27272a"
-      },
-      "texto": {
-        "claro": "#374151",
-        "escuro": "#d4d4d8"
-      },
-      "borda": {
-        "claro": "#e5e7eb",
-        "escuro": "#3f3f46"
-      }
-    }
-  },
-  "destaque": {
-    "laranja": {
-      "claro": "#fff7ed",
-      "escuro": "#1c1410"
-    },
-    "verde": {
-      "claro": "#f0fdf4",
-      "escuro": "#0c1a12"
     }
   },
   "bandeja_por_estado": {
-    "pronto": "#111111",
-    "gravando": "#dc2626",
-    "salvando": "#ea580c",
-    "pausado": "#6b7280"
+    "pronto": "#2fb36a",
+    "gravando": "#ef4058",
+    "salvando": "#eea12c",
+    "pausado": "#6d8fd0"
   },
-  "estados": {
-    "pronto": "cinza",
-    "gravando": "vermelho",
-    "salvando": "laranja",
-    "pausado": "azul"
+  "raios": {
+    "botao": 9,
+    "campo": 8,
+    "aba": 8,
+    "grupo": 12,
+    "estado": 16,
+    "barra": 4
   },
-  "medidas": {
-    "raio_cartao": 12,
-    "raio_botao": 8,
-    "raio_pilula": 8,
-    "borda": 1,
-    "altura_botao_principal": 46,
-    "altura_botao": 36,
-    "altura_campo": 40,
-    "chave": {
-      "largura": 42,
-      "altura": 24
-    },
-    "espaco_padrao": 16
+  "tamanho_das_formas": {
+    "botao": [
+      240,
+      48
+    ],
+    "campo": [
+      360,
+      44
+    ],
+    "aba": [
+      120,
+      36
+    ],
+    "grupo": [
+      640,
+      360
+    ],
+    "estado": [
+      360,
+      160
+    ],
+    "barra": [
+      480,
+      8
+    ],
+    "passos": [
+      480,
+      4
+    ]
   },
   "janelas": {
-    "principal": [
-      400,
-      624
-    ],
+    "principal": "largura fixa de 316 px de conteúdo + margens; altura acompanha o conteúdo",
     "ajustes": [
-      880,
-      660
+      680,
+      "altura da maior aba"
     ],
     "assistente": [
-      620,
-      600
+      560,
+      520
     ],
     "pausa": [
-      440,
-      440
+      420,
+      250
     ],
-    "ticket": [
-      360,
-      220
+    "gravacoes": [
+      560,
+      430
+    ],
+    "corrigir_ticket": [
+      340,
+      170
     ]
   }
 }

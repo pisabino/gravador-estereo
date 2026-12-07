@@ -104,13 +104,15 @@ def ligacao_em_andamento(apps_filtro):
 # --------------------------------------------------------------------------- #
 # Atalho global de teclado
 # --------------------------------------------------------------------------- #
-_ATALHOS = {}  # ident -> id da thread que segura o atalho
+VK_NOMES = {**{0x30 + i: str(i) for i in range(10)}, **{0x41 + i: chr(0x61 + i) for i in range(26)},
+            **{0x70 + i: f"f{i + 1}" for i in range(12)}}
+ROTULOS_MOD = (("ctrl", "Ctrl"), ("alt", "Alt"), ("shift", "Shift"), ("win", "Win"))
 
 
 def _interpretar_atalho(texto):
     """'ctrl+alt+g' -> (modificadores, tecla) ou None."""
     mods = {"ctrl": 0x2, "alt": 0x1, "shift": 0x4, "win": 0x8}
-    mod, vk = 0x4000, None  # MOD_NOREPEAT
+    mod, vk = 0, None
     for parte in (texto or "").lower().replace(" ", "").split("+"):
         if parte in mods:
             mod |= mods[parte]
@@ -120,57 +122,178 @@ def _interpretar_atalho(texto):
             vk = 0x70 + int(parte[1:]) - 1
         else:
             return None
-    if vk is None or mod == 0x4000:
+    if vk is None or mod == 0:
         return None
     return mod, vk
 
 
 def atalho_valido(texto):
-    """Precisa de ao menos um modificador (ctrl, alt, shift, win) e uma letra, número ou F1-F12."""
+    """Precisa de ao menos um modificador (ctrl, alt, shift, win) e uma letra, número ou F1 a F12."""
     return _interpretar_atalho(texto) is not None
 
 
-def cancelar_atalho(ident):
-    tid = _ATALHOS.pop(ident, None)
-    if tid and sys.platform.startswith("win"):
-        import ctypes
-        ctypes.windll.user32.PostThreadMessageW(tid, 0x0012, 0, 0)  # WM_QUIT
+def texto_atalho(mods, tecla):
+    """({'ctrl','alt'}, 'g') -> 'ctrl+alt+g' na ordem padrão."""
+    return "+".join([m for m, _r in ROTULOS_MOD if m in mods] + [tecla.lower()])
 
 
-def registrar_atalho(texto, fila, evento="atalho", ident=1):
-    """Registra um atalho global (ex.: ctrl+alt+g). Cada acionamento põe `evento` na fila.
-    Chamar de novo com o mesmo ident troca o atalho."""
-    if not sys.platform.startswith("win"):
-        return False
-    cancelar_atalho(ident)
+def rotulo_atalho(texto):
+    """'ctrl+alt+g' -> 'Ctrl + Alt + G' (para mostrar na tela)."""
+    nomes = dict(ROTULOS_MOD)
+    return " + ".join(nomes.get(p, p.upper()) for p in (texto or "").lower().split("+") if p)
+
+
+def testar_atalho(texto):
+    """O Windows aceita este atalho agora? Retorna 'livre', 'em_uso', 'invalido' ou 'indisponivel'."""
     interpretado = _interpretar_atalho(texto)
     if interpretado is None:
-        return False
-    mod, vk = interpretado
+        return "invalido"
+    if not sys.platform.startswith("win"):
+        return "indisponivel"
     import ctypes
-    import ctypes.wintypes as wt
+    resultado = {}
 
-    resultado = {"ok": False}
-    pronto = threading.Event()
+    def tentar():
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        if user32.RegisterHotKey(None, 0x7FF0, interpretado[0] | 0x4000, interpretado[1]):
+            user32.UnregisterHotKey(None, 0x7FF0)
+            resultado["r"] = "livre"
+        else:
+            resultado["r"] = "em_uso"
 
-    def laco():
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-        if not user32.RegisterHotKey(None, ident, mod, vk):
-            pronto.set()
-            return
-        resultado["ok"] = True
-        _ATALHOS[ident] = kernel32.GetCurrentThreadId()
+    t = threading.Thread(target=tentar, daemon=True)
+    t.start()
+    t.join(2)
+    return resultado.get("r", "indisponivel")
+
+
+class GerenciadorAtalhos:
+    """Atalhos globais. Cada atalho é registrado no Windows (RegisterHotKey); se o
+    Windows recusar (outro programa já usa a combinação), o gravador passa a ouvir
+    o teclado diretamente para aquela combinação. Uma única thread cuida de tudo.
+
+    aplicar({"atalho": "ctrl+alt+g", "pausa_rapida": "ctrl+alt+p"}) -> estado por evento:
+    'ok', 'alternativo' (ouvindo o teclado), 'invalido' ou 'falhou'."""
+
+    def __init__(self, fila):
+        self.fila = fila
+        self.tid = None
+        self.thread = None
+        self.estado = {}
+
+    def parar(self):
+        tid, thread = self.tid, self.thread
+        self.tid = self.thread = None
+        if tid and sys.platform.startswith("win"):
+            import ctypes
+            ctypes.windll.user32.PostThreadMessageW(tid, 0x0012, 0, 0)  # WM_QUIT
+            if thread is not None:
+                thread.join(2)
+
+    def aplicar(self, pedidos):
+        self.parar()
+        if not sys.platform.startswith("win"):
+            self.estado = {ev: ("invalido" if not atalho_valido(tx) else "indisponivel") for ev, tx in pedidos.items()}
+            return self.estado
+        resultado = {}
+        pronto = threading.Event()
+        self.thread = threading.Thread(target=self._laco, args=(dict(pedidos), resultado, pronto), daemon=True,
+                                       name="atalhos")
+        self.thread.start()
+        pronto.wait(3)
+        self.estado = resultado
+        for ev, tx in pedidos.items():
+            log.info("Atalho %s (%s): %s", tx, ev, resultado.get(ev, "sem resposta"))
+        return resultado
+
+    def _laco(self, pedidos, resultado, pronto):
+        import ctypes
+        import ctypes.wintypes as wt
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        LRESULT = ctypes.c_ssize_t
+        HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+        user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD]
+        user32.SetWindowsHookExW.restype = wt.HHOOK
+        user32.CallNextHookEx.argtypes = [wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM]
+        user32.CallNextHookEx.restype = LRESULT
+        user32.UnhookWindowsHookEx.argtypes = [wt.HHOOK]
+        user32.GetAsyncKeyState.restype = ctypes.c_short
+        user32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+        kernel32.GetModuleHandleW.restype = wt.HMODULE
+
+        class KBDLLHOOKSTRUCT(ctypes.Structure):
+            _fields_ = [("vkCode", wt.DWORD), ("scanCode", wt.DWORD), ("flags", wt.DWORD),
+                        ("time", wt.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+        por_id = {}
+        alternativos = []
+        for i, (evento, texto) in enumerate(pedidos.items(), start=1):
+            interpretado = _interpretar_atalho(texto)
+            if interpretado is None:
+                resultado[evento] = "invalido"
+                continue
+            mod, vk = interpretado
+            if user32.RegisterHotKey(None, i, mod | 0x4000, vk):  # MOD_NOREPEAT
+                por_id[i] = evento
+                resultado[evento] = "ok"
+            else:
+                log.info("O Windows recusou o atalho %s (erro %s); ouvindo o teclado.", texto,
+                         ctypes.get_last_error())
+                alternativos.append((mod, vk, evento))
+
+        def modificadores():
+            def apertada(vk):
+                return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+            m = 0
+            if apertada(0x11):
+                m |= 0x2
+            if apertada(0x12):
+                m |= 0x1
+            if apertada(0x10):
+                m |= 0x4
+            if apertada(0x5B) or apertada(0x5C):
+                m |= 0x8
+            return m
+
+        segurando = set()
+
+        def gancho(n_code, w_param, l_param):
+            try:
+                if n_code == 0:
+                    k = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                    if w_param in (0x0100, 0x0104):  # WM_KEYDOWN, WM_SYSKEYDOWN
+                        for mod, vk, evento in alternativos:
+                            if k.vkCode == vk and modificadores() == mod:
+                                if vk not in segurando:  # tecla mantida apertada dispara uma vez só
+                                    segurando.add(vk)
+                                    self.fila.put(evento)
+                                return 1  # a combinação não chega ao programa da frente
+                    elif w_param in (0x0101, 0x0105):  # WM_KEYUP, WM_SYSKEYUP
+                        segurando.discard(k.vkCode)
+            except Exception:
+                pass
+            return user32.CallNextHookEx(None, n_code, w_param, l_param)
+
+        proc = HOOKPROC(gancho)  # manter a referência viva enquanto o gancho existir
+        h_gancho = None
+        if alternativos:
+            h_gancho = user32.SetWindowsHookExW(13, proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+            for _m, _v, evento in alternativos:
+                resultado[evento] = "alternativo" if h_gancho else "falhou"
+        self.tid = kernel32.GetCurrentThreadId()
         pronto.set()
         msg = wt.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == 0x0312:  # WM_HOTKEY
-                fila.put(evento)
-        user32.UnregisterHotKey(None, ident)
-
-    threading.Thread(target=laco, daemon=True).start()
-    pronto.wait(2)
-    return resultado["ok"]
+                evento = por_id.get(int(msg.wParam))
+                if evento:
+                    self.fila.put(evento)
+        for i in por_id:
+            user32.UnregisterHotKey(None, i)
+        if h_gancho:
+            user32.UnhookWindowsHookEx(h_gancho)
+        del proc
 
 
 def bip(tipo):
@@ -265,3 +388,80 @@ def aviso(texto):
         ctypes.windll.user32.MessageBoxW(None, texto, "Gravador Estéreo", 0x40)
     except Exception:
         print(texto)
+
+
+# ------------------------------------------------------------------ reunião aberta
+PADROES_REUNIAO = (
+    r"^Meet\s*[-–—:|]",                       # aba ativa do Google Meet ("Meet - abc-defg-hij")
+    r"meet\.google\.com",
+    r"\bZoom (Meeting|Workplace)\b",           # janela de reunião do Zoom
+    r"Reuni[aã]o (do |no )?Zoom|Zoom.*Reuni[aã]o",
+    r"(Reuni[aã]o|Meeting|Chamada|Call)\b.*\|\s*Microsoft Teams",
+    r"Microsoft Teams.*\b(Reuni[aã]o|Meeting)\b",
+)
+
+
+def titulos_janelas():
+    """Títulos das janelas visíveis (no navegador, só a aba que está na frente de cada janela)."""
+    if not sys.platform.startswith("win"):
+        return []
+    import ctypes
+    import ctypes.wintypes as wt
+    user32 = ctypes.windll.user32
+    titulos = []
+    PROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def cada(hwnd, _l):
+        if user32.IsWindowVisible(hwnd):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                titulos.append(buf.value)
+        return True
+
+    try:
+        user32.EnumWindows(PROC(cada), 0)
+    except Exception:
+        return []
+    return titulos
+
+
+def reuniao_aberta(titulos, extras=()):
+    """Título da primeira janela que parece uma reunião (Meet, Teams, Zoom ou palavras extras)."""
+    for t in titulos:
+        for padrao in PADROES_REUNIAO:
+            if re.search(padrao, t, re.IGNORECASE):
+                return t
+        baixo = t.lower()
+        for palavra in extras:
+            if palavra and palavra.lower() in baixo:
+                return t
+    return None
+
+
+# ------------------------------------------------------------------ área de transferência e disco
+def sequencia_clipboard():
+    """Número que muda a cada cópia (Windows). None fora do Windows."""
+    if not sys.platform.startswith("win"):
+        return None
+    import ctypes
+    try:
+        return ctypes.windll.user32.GetClipboardSequenceNumber()
+    except Exception:
+        return None
+
+
+def espaco_livre_mb(caminho):
+    """MB livres no disco de `caminho` (sobe até achar uma pasta que exista)."""
+    import shutil
+    p = os.path.abspath(caminho or ".")
+    while p and not os.path.exists(p):
+        pai = os.path.dirname(p)
+        if pai == p:
+            break
+        p = pai
+    try:
+        return shutil.disk_usage(p).free // (1 << 20)
+    except OSError:
+        return None
