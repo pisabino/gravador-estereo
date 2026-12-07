@@ -7,7 +7,7 @@
 | `testes/teste_logica.py` | `python testes/teste_logica.py src` | Sensibilidade, início pelo microfone, tempo do aviso, ida e volta das chaves do config |
 | `testes/teste_ui.py` | `python testes/teste_ui.py src saida [claro\|escuro]` (Linux precisa de Xvfb e python3-tk) | Abre todas as telas com áudio simulado, aplica perfis, salva, gera capturas |
 
-Os dois precisam terminar sem falhas antes de qualquer entrega. Compare as capturas com `capturas/`.
+Os dois precisam terminar sem falhas antes de qualquer entrega. As telas de `capturas/` são mockups de referência (`docs/mockups/telas.html`); compare o layout, não os pixels.
 
 ## 2. Cenários de aceite (Windows real)
 

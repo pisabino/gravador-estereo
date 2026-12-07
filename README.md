@@ -5,6 +5,14 @@ Aplicativo de bandeja para **Windows 10/11** que grava cada ligação de um soft
 > Projeto desenvolvido durante a Pós em Automação Inteligente: RPA, IA e Hiperautomação (PUC Minas).
 > **Transparência de autoria:** o código foi escrito com assistência de IA (Claude Code), a partir de requisitos, testes e decisões definidos e revisados por mim. A especificação, os testes e o histórico de decisões estão em `docs/`.
 
+## Telas
+
+Ilustrações de referência (mockups reconstruídos a partir de `docs/INTERFACE.md` e `design-tokens.json`, com dados fictícios). O código-fonte HTML está em `docs/mockups/telas.html`.
+
+| Janela principal (gravando) | Ajustes | Assistente |
+|---|---|---|
+| ![Janela principal](capturas/01_principal_gravando.png) | ![Ajustes](capturas/05_ajustes_disparos.png) | ![Assistente](capturas/18_assistente_3.png) |
+
 ## Problema
 
 Em atendimentos por telefone, o contexto da conversa se perde: o ticket registra só o que o analista digitou. Gravar manualmente cada ligação é trabalhoso, gera arquivos soltos e, sem separação de vozes, a gravação fica difícil de ouvir e de processar depois (por exemplo, por transcrição ou por IA).
@@ -51,7 +59,7 @@ src/g55/      módulos do aplicativo (áudio, detecção, interface, configuraç
 src/          ponto de entrada, build do executável, requirements
 docs/         especificação, arquitetura, detecção, áudio, configuração, interface, testes, decisões
 testes/       teste de lógica e teste de interface com áudio simulado
-capturas/     telas de referência (geradas com dados fictícios)
+capturas/     telas de referência (mockups com dados fictícios)
 AGENTS.md     guia para agentes de IA e desenvolvedores
 ```
 

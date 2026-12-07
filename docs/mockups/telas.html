@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Gravador Estéreo — telas de referência (mockups)</title>
+<style>
+:root{--fundo:#fff;--suave:#f9fafb;--borda:#e5e7eb;--texto:#111827;--tsuave:#6b7280;--hover:#f3f4f6;--prim:#111;--tprim:#fff;--perigo:#dc2626;
+--cz-f:#f3f4f6;--cz-t:#374151;--cz-b:#e5e7eb;--vm-f:#fef2f2;--vm-t:#dc2626;--vm-b:#fecaca;--vd-f:#ecfdf5;--vd-t:#047857;--vd-b:#a7f3d0;--lj-f:#fff7ed;--lj-t:#c2410c;--lj-b:#fed7aa;--az-f:#eff6ff;--az-t:#1d4ed8;--az-b:#dbeafe}
+.dark{--fundo:#0b0b0c;--suave:#141416;--borda:#2a2a2e;--texto:#f4f4f5;--tsuave:#a1a1aa;--hover:#232327;--prim:#fafafa;--tprim:#111;--perigo:#ef4444;
+--cz-f:#27272a;--cz-t:#d4d4d8;--cz-b:#3f3f46;--vm-f:#450a0a;--vm-t:#fca5a5;--vm-b:#7f1d1d;--vd-f:#052e16;--vd-t:#6ee7b7;--vd-b:#065f46;--lj-f:#431407;--lj-t:#fdba74;--lj-b:#7c2d12;--az-f:#172554;--az-t:#93c5fd;--az-b:#1e3a8a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d1d5db;font-family:"Segoe UI","Noto Sans","DejaVu Sans",system-ui,sans-serif;padding:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.win{flex:none;position:relative;background:var(--fundo);color:var(--texto);font-size:13px;overflow:hidden;line-height:1.35}
+.muted{color:var(--tsuave)}.b{font-weight:700}
+.logo{width:40px;height:40px;border-radius:10px;background:#111;display:flex;align-items:center;justify-content:center;flex:none}
+.dark .logo{background:#fafafa}.dark .logo svg{stroke:#111}
+.logo svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:700;border:1px solid}
+.cz{background:var(--cz-f);color:var(--cz-t);border-color:var(--cz-b)}.vm{background:var(--vm-f);color:var(--vm-t);border-color:var(--vm-b)}
+.vd{background:var(--vd-f);color:var(--vd-t);border-color:var(--vd-b)}.lj{background:var(--lj-f);color:var(--lj-t);border-color:var(--lj-b)}.az{background:var(--az-f);color:var(--az-t);border-color:var(--az-b)}
+.card{border:1px solid var(--borda);border-radius:12px;background:var(--fundo)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;border-radius:8px;border:1px solid var(--borda);background:var(--fundo);font-weight:700;font-size:13px;color:var(--texto)}
+.btn.p{background:var(--prim);color:var(--tprim);border-color:var(--prim)}.btn.d{background:var(--perigo);border-color:var(--perigo);color:#fff}
+.tog{width:42px;height:24px;border-radius:12px;background:var(--prim);position:relative;flex:none}
+.tog::after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--tprim)}
+.inp{height:40px;border:1px solid var(--borda);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;background:var(--fundo)}
+.dot{width:9px;height:9px;border-radius:50%;background:currentColor;display:inline-block}
+.sq{width:10px;height:10px;background:currentColor;display:inline-block;border-radius:2px}
+/* principal */
+.main{width:400px;height:624px}
+.main .head{display:flex;align-items:center;gap:12px;padding:16px 18px 0 18px;height:72px}
+.main .head .t{flex:1}.main .head .t b{font-size:17px;display:block;line-height:1.15}.main .head .t span{font-size:12px;color:var(--tsuave)}
+.main .det{margin:14px 16px 0;padding:0 14px;height:56px;display:flex;align-items:center;justify-content:space-between}
+.main .det b{display:block;font-size:13px}.main .det span{font-size:11px;color:var(--tsuave)}
+.main .cham{margin:12px 16px 0;padding:16px;height:286px}
+.main .cham .row{display:flex;justify-content:space-between;align-items:center;height:22px}
+.main .timer{font-size:46px;font-weight:700;text-align:center;line-height:1;margin-top:14px;letter-spacing:1px}
+.main .st{text-align:center;font-size:12px;color:var(--tsuave);margin-top:10px;min-height:30px}
+.main .lbl{font-weight:700;font-size:12px;margin:12px 0 6px}
+.main .go{margin-top:12px;height:46px}
+.main .info{margin:16px 26px 0;font-size:12px;color:var(--tsuave);height:34px}
+.main .btns{display:flex;gap:9px;margin:0 16px}.main .btns .btn{flex:1}
+.main .foot{position:absolute;left:0;right:0;bottom:0;height:75px;background:var(--suave);padding:10px 16px}
+.main .foot .r{text-align:right;font-weight:700;font-size:12px;margin-right:6px}.main .foot .s{font-size:11px;color:var(--tsuave);margin-top:14px}
+/* ticket */
+.tk{width:360px;height:220px;padding:22px 24px}.tk h3{font-size:15px;margin-bottom:6px}.tk p{font-size:12px;color:var(--tsuave);margin-bottom:12px}
+.tk .rowb{display:flex;gap:10px;justify-content:center;margin-top:16px}.tk .rowb .btn{padding:0 18px}
+/* ajustes */
+.aj{width:880px;height:660px;display:flex}
+.aj .side{width:220px;background:var(--suave);border-right:1px solid var(--borda);padding:14px 10px;position:relative}
+.aj .side .top{display:flex;gap:10px;align-items:center;padding:0 6px 14px}.aj .side .top b{font-size:15px;display:block}.aj .side .top span{font-size:11px;color:var(--tsuave)}
+.aj .it{height:34px;border-radius:8px;display:flex;align-items:center;padding:0 12px;font-weight:700;font-size:13px;margin-bottom:4px;gap:9px;color:var(--texto)}
+.aj .it.on{background:var(--prim);color:var(--tprim)}.aj .it i{width:14px;text-align:center;font-style:normal;opacity:.8}
+.aj .ver{position:absolute;left:14px;bottom:16px}
+.aj .cont{flex:1;padding:22px 30px 0;position:relative}
+.aj h2{font-size:19px;margin-bottom:6px}.aj .desc{font-size:12.5px;color:var(--tsuave);max-width:540px;margin-bottom:16px}
+.aj h4{font-size:13px;margin:6px 0 10px}
+.aj .perf{display:flex;gap:10px}.aj .perf .card{flex:1;height:114px;padding:14px 14px}
+.aj .perf .card b{display:block;font-size:13.5px;margin-bottom:8px}.aj .perf .card span.d{font-size:11.5px;color:var(--tsuave);display:block;margin-bottom:8px}
+.aj .perf .card.on{border:2px solid var(--prim);padding:13px}
+.aj .atual{font-size:12px;color:var(--tsuave);margin:12px 0 18px}
+.aj .grp{padding:16px 16px 12px}.aj .grp b{font-size:13.5px}.aj .grp p{font-size:12px;color:var(--tsuave);margin:6px 0 10px}
+.seg{display:inline-flex;background:var(--hover);border-radius:8px;padding:3px;gap:2px}.seg span{padding:5px 11px;border-radius:6px;font-weight:700;font-size:12.5px}.seg span.on{background:var(--prim);color:var(--tprim)}
+.aj .rod{position:absolute;left:0;right:0;bottom:0;height:70px;background:var(--fundo);border-top:1px solid var(--borda);display:flex;align-items:center;padding:0 22px;gap:12px}
+.aj .rod .btn{height:38px;padding:0 18px}
+/* assistente */
+.as{width:620px;height:600px;padding:22px 24px}
+.as .h{display:flex;align-items:center;gap:12px}.as .h .logo{width:30px;height:30px;border-radius:8px}.as .h .logo svg{width:17px;height:17px}.as .h b{flex:1;font-size:14.5px}
+.as .step{font-size:11.5px;color:var(--tsuave);margin:18px 0 6px}.as .bar{height:5px;background:var(--hover);border-radius:3px;overflow:hidden}.as .bar i{display:block;height:100%;background:var(--prim)}
+.as h2{font-size:21px;margin:18px 0 6px}.as .d{font-size:12.5px;color:var(--tsuave);margin-bottom:16px}
+.as .rad{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:13px}.as .rad i{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--borda);flex:none}.as .rad i.on{border:5px solid var(--prim)}
+.as .warn{color:var(--lj-t);font-size:12px;margin:6px 0 14px}
+.as .box{background:var(--suave);border:1px solid var(--borda);border-radius:10px;padding:14px;font-size:12.5px;color:var(--tsuave)}
+.as .box .btn{width:170px;margin-top:10px;background:var(--prim);color:var(--tprim);border-color:var(--prim);height:34px}
+.as .foot{position:absolute;left:24px;right:24px;bottom:22px;display:flex;justify-content:space-between}.as .foot .btn{width:100px;height:38px}.as .foot .btn.p{width:140px}
+.as .tbl{border:1px solid var(--borda);border-radius:12px;padding:6px 14px}.as .tbl div{display:flex;padding:9px 0;font-size:12.5px;gap:12px}.as .tbl div span:first-child{width:130px;color:var(--tsuave);flex:none}
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="hs" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.5-2 2.5-5 2.5"/></symbol></defs></svg>
+
+<!-- 00 principal pronto -->
+<div class="win main" id="s00_principal_pronto">
+ <div class="head"><div class="logo"><svg><use href="#hs"/></svg></div><div class="t"><b>Gravador Estéreo</b><span>Equipe de Suporte</span></div><span class="pill cz">Pronto</span></div>
+ <div class="card det"><div><b>Detecção automática</b><span>Começa sozinha quando o softphone tocar</span></div><div class="tog"></div></div>
+ <div class="card cham"><div class="row"><b>Chamada</b></div><div class="timer">00:00</div><div class="st">Aguardando ligação.</div><div class="lbl">Ticket</div><div class="inp"></div><div class="btn p go"><span class="dot"></span>Iniciar gravação</div></div>
+ <div class="info">Ouvindo o softphone no Chrome · você para (com aviso)</div>
+ <div class="btns"><div class="btn">▮ Pausar</div><div class="btn">Gravações</div><div class="btn">Ajustes</div></div>
+ <div class="foot"><div class="r">Detectar agora</div><div class="s">Gravar CTRL+ALT+G &nbsp;·&nbsp; Pausar CTRL+ALT+P &nbsp;·&nbsp; v4.0</div></div>
+</div>
+
+<!-- 01 principal gravando -->
+<div class="win main" id="s01_principal_gravando">
+ <div class="head"><div class="logo"><svg><use href="#hs"/></svg></div><div class="t"><b>Gravador Estéreo</b><span>Equipe de Suporte</span></div><span class="pill vm"><span class="dot" style="width:7px;height:7px"></span>Gravando</span></div>
+ <div class="card det"><div><b>Detecção automática</b><span>Começa sozinha quando o softphone tocar</span></div><div class="tog"></div></div>
+ <div class="card cham"><div class="row"><b>Chamada</b><span class="pill vd">Automático · 14:32</span></div><div class="timer">03:27</div><div class="st">Microfone: Headset USB (Microfone)<br>Saída: Headset USB (Fone)</div><div class="lbl">Ticket</div><div class="inp">12345</div><div class="btn d go"><span class="sq"></span>Parar gravação</div></div>
+ <div class="info">Ouvindo o softphone no Chrome · você para (com aviso)</div>
+ <div class="btns"><div class="btn">▮ Pausar</div><div class="btn">Gravações</div><div class="btn">Ajustes</div></div>
+ <div class="foot"><div class="r">Detectar agora</div><div class="s">Gravar CTRL+ALT+G &nbsp;·&nbsp; Pausar CTRL+ALT+P &nbsp;·&nbsp; v4.0</div></div>
+</div>
+
+<!-- 04 ticket final -->
+<div class="win tk card" id="s04_ticket_final" style="border-radius:0">
+ <h3>Ligação das 14:35 encerrada</h3><p>Deseja informar o ticket antes de salvar? Sem resposta em 3 min, salva sem ticket.</p>
+ <div class="inp" style="height:38px"></div>
+ <div class="rowb"><div class="btn">Salvar sem ticket</div><div class="btn p">Salvar</div></div>
+</div>
+
+<!-- 05 ajustes disparos -->
+<div class="win aj" id="s05_ajustes_disparos">
+ <div class="side"><div class="top"><div class="logo" style="width:34px;height:34px"><svg style="width:19px;height:19px"><use href="#hs"/></svg></div><div><b>Ajustes</b><span>Gravador Estéreo</span></div></div>
+  <div class="it on"><i>⚡</i>Disparos</div><div class="it"><i>▭</i>Ticket e salvamento</div><div class="it"><i>◔</i>Pausa e avisos</div><div class="it"><i>♪</i>Áudio</div><div class="it"><i>✆</i>Softphone</div><div class="it"><i>▤</i>Arquivos</div><div class="it"><i>▣</i>Programa</div><div class="it"><i>✚</i>Diagnóstico</div>
+  <div class="ver"><span class="pill cz">Versão 4.0</span></div></div>
+ <div class="cont"><h2>Disparos</h2><div class="desc">Escolha o que o gravador faz sozinho e o que fica com você. O botão, o atalho e o menu perto do relógio sempre funcionam.</div>
+  <h4>Perfil rápido</h4>
+  <div class="perf"><div class="card"><b>Automático</b><span class="d">Começa e termina sozinho. Nenhum clique por ligação.</span></div>
+   <div class="card on"><b>Semiautomático</b><span class="d">Começa sozinho, você para. Um arquivo por atendimento.</span><span class="pill vd">Recomendado</span></div>
+   <div class="card"><b>Manual</b><span class="d">Você inicia e para pelo botão ou atalho.</span></div></div>
+  <div class="atual">Perfil atual: Semiautomático</div>
+  <h4>Início da gravação</h4>
+  <div class="card grp"><b>Como a gravação começa</b><p>Automático: começa quando o softphone toca som no fone (toque ou voz do cliente). Manual: você clica em Iniciar ou usa o atalho.</p><div class="seg"><span class="on">Automático</span><span>Manual</span></div>
+   <div style="height:22px"></div><b>Sensibilidade</b><p>Alta: 1 s de som já começa. Normal: 2 s. Baixa: 3 s de som mais forte.</p><div class="seg"><span>Alta</span><span class="on">Normal</span><span>Baixa</span></div></div>
+  <div class="rod"><div class="btn">Assistente passo a passo</div><div style="flex:1"></div><div class="btn">Cancelar</div><div class="btn p">Salvar</div></div></div>
+</div>
+
+<!-- 18 assistente passo 3 -->
+<div class="win as" id="s18_assistente_3">
+ <div class="h"><div class="logo"><svg><use href="#hs"/></svg></div><b>Configurar o gravador</b><span class="pill cz">Passo 3 de 5</span></div>
+ <div class="step">Softphone</div><div class="bar"><i style="width:52%"></i></div>
+ <h2>Como o softphone roda nesta máquina?</h2><div class="d">O gravador observa o microfone e o som do softphone para saber quando a ligação começa e termina.</div>
+ <div class="rad"><i></i>Não sei / detectar automaticamente (recomendado)</div><div class="rad"><i class="on"></i>Google Chrome (site ou extensão)</div><div class="rad"><i></i>Microsoft Edge (site ou extensão)</div><div class="rad"><i></i>Mozilla Firefox (extensão)</div><div class="rad"><i></i>Aplicativo instalado no computador</div><div class="rad"><i></i>Não gravar sozinho (só botão ou Ctrl+Alt+G)</div>
+ <div class="warn">Faz reuniões no mesmo navegador? Use a Pausa durante a reunião ou desligue a detecção automática na janela principal.</div>
+ <div class="box">Recomendado: faça uma ligação de teste para confirmar que o início e o fim automáticos funcionam.<div class="btn">Fazer ligação de teste</div></div>
+ <div class="foot"><div class="btn">Voltar</div><div class="btn p">Avançar</div></div>
+</div>
+
+<!-- 20 assistente passo 5 -->
+<div class="win as" id="s20_assistente_5">
+ <div class="h"><div class="logo"><svg><use href="#hs"/></svg></div><b>Configurar o gravador</b><span class="pill cz">Passo 5 de 5</span></div>
+ <div class="step">Pronto</div><div class="bar"><i style="width:100%"></i></div>
+ <h2>Tudo pronto</h2><div class="d">Confira o resumo e clique em Concluir.</div>
+ <div class="tbl"><div><span>Microfone (analista)</span><span>Padrão do Windows (Headset USB (Microfone))</span></div><div><span>Saída (cliente)</span><span>Padrão do Windows (Headset USB (Fone))</span></div><div><span>Gravação automática</span><span>Google Chrome (site ou extensão) (chrome.exe)</span></div><div><span>Pasta</span><span>C:\Users\analista\Documentos\Gravações</span></div><div><span>Qualidade</span><span>Normal · 29 MB por hora</span></div><div><span>Fim da gravação</span><span>Quando você clicar em Parar</span></div><div><span>Separar vozes</span><span>Sim</span></div><div><span>Abrir com o Windows</span><span>Não</span></div></div>
+ <div class="foot"><div class="btn">Voltar</div><div class="btn p">Concluir</div></div>
+</div>
+
+<!-- 21 principal escuro -->
+<div class="win main dark" id="s21_principal_tema_escuro">
+ <div class="head"><div class="logo"><svg><use href="#hs"/></svg></div><div class="t"><b>Gravador Estéreo</b><span>Equipe de Suporte</span></div><span class="pill cz">Pronto</span></div>
+ <div class="card det"><div><b>Detecção automática</b><span>Começa sozinha quando o softphone tocar</span></div><div class="tog"></div></div>
+ <div class="card cham"><div class="row"><b>Chamada</b></div><div class="timer">00:00</div><div class="st">Aguardando ligação.</div><div class="lbl">Ticket</div><div class="inp"></div><div class="btn p go"><span class="dot"></span>Iniciar gravação</div></div>
+ <div class="info">Ouvindo o softphone no Chrome · você para (com aviso)</div>
+ <div class="btns"><div class="btn">▮ Pausar</div><div class="btn">Gravações</div><div class="btn">Ajustes</div></div>
+ <div class="foot"><div class="r">Detectar agora</div><div class="s">Gravar CTRL+ALT+G &nbsp;·&nbsp; Pausar CTRL+ALT+P &nbsp;·&nbsp; v4.0</div></div>
+</div>
+</body></html>
