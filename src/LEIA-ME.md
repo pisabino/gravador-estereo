@@ -115,7 +115,7 @@ Nova aba **Ajustes > LGPD**:
 
 ## O que mudou na versão 4.0
 
-**Visual do Painel de Status.** Fundo branco, cartões com borda cinza clara, botão principal preto e etiquetas em tons pastel (cinza "Pronto", vermelho "Gravando", laranja "Salvando", azul "Pausado"). O ícone perto do relógio usa o mesmo logo do headset, na cor do estado. Há tema escuro opcional em **Ajustes > Programa**.
+**Visual padronizado.** Fundo branco, cartões com borda cinza clara, botão principal preto e etiquetas em tons pastel (cinza "Pronto", vermelho "Gravando", laranja "Salvando", azul "Pausado"). O ícone perto do relógio usa o mesmo logo do headset, na cor do estado. Há tema escuro opcional em **Ajustes > Programa**.
 
 **Central de ajustes reformulada**, com menu lateral:
 

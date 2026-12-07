@@ -50,7 +50,7 @@ Mais detalhes em `docs/ARQUITETURA.md`, `docs/AUDIO.md`, `docs/DETECCAO.md` e `d
 
 Gravação de voz é dado pessoal. Por design: nenhum envio de áudio, nenhuma telemetria, tudo em disco local. A regra 8 do `AGENTS.md` proíbe adicionar upload ou compartilhamento sem decisão explícita do responsável.
 
-O prazo de guarda é configurável. A referência usada é o art. 19 do Decreto 13.135/2026 (gravações do SAC de setores regulados, mínimo de 90 dias) e os arts. 15 e 16 da LGPD (eliminar dados pessoais quando deixam de ser necessários). **Os 90 dias são um ponto de partida, não uma conclusão jurídica:** o prazo e o modo de exclusão devem ser validados com o jurídico antes de qualquer uso real.
+O prazo de guarda é configurável. O padrão segue o art. 19 do Decreto 13.135/2026 (gravações do SAC de setores regulados, mínimo de 90 dias) e os arts. 15 e 16 da LGPD (eliminar dados pessoais quando deixam de ser necessários). O decreto se aplica a setores regulados: cada operação confirma se ele vale para o seu caso, e a aba LGPD do aplicativo traz esse lembrete.
 
 ## Testes
 
@@ -59,11 +59,15 @@ O prazo de guarda é configurável. A referência usada é o art. 19 do Decreto 
 - `python testes/teste_ui.py src saida [claro|escuro]` abre todas as telas com áudio simulado, mede tempos e gera capturas (Linux precisa de Xvfb e Tkinter).
 - Cenários de aceite para Windows real em `docs/TESTES.md`.
 
+## Teste em Windows
+
+Os testes automatizados rodam em Linux (lógica, registro, recuperação, prazo de guarda). O aplicativo foi testado pelo autor em Windows 11, em um notebook de referência e em um ambiente Windows isolado. Os itens que ainda dependem de validação em hardware modesto estão em `docs/DECISOES.md`, seção 3.
+
 ## Decisões e limitações
 
 O histórico de versões, as decisões (com o motivo) e as limitações conhecidas estão em `docs/DECISOES.md`. Exemplos: o registro do Windows sobre o microfone vinha vazio na máquina de referência, então a detecção passou a usar o som do programa; o fim automático gerava vários arquivos por atendimento, então o padrão virou "o analista para, o gravador avisa"; o CustomTkinter pesava em hardware modesto, então a interface foi refeita em Tkinter/ttk.
 
-Limitações: só Windows 10/11; o Windows mede som por programa, não por aba; com caixa de som a separação reduz, mas não elimina, a voz do cliente no microfone; "sem fala" é medido por energia, não por reconhecimento de voz.
+Limitações: só Windows 10/11; a exclusão por prazo considera todo `.mp3` da pasta configurada, então use uma pasta dedicada às gravações; o Windows mede som por programa, não por aba; com caixa de som a separação reduz, mas não elimina, a voz do cliente no microfone; "sem fala" é medido por energia, não por reconhecimento de voz.
 
 ## Próximos passos
 
@@ -83,3 +87,7 @@ AGENTS.md     guia para agentes de IA e desenvolvedores
 ## Executar
 
 Instalação das dependências: `pip install -r src/requirements.txt` (Python 3.12 ou 3.13, Windows). Para gerar o executável, rode `src/gerar_executavel.bat`. O uso, para quem grava, está em `src/LEIA-ME.md`.
+
+## Licença
+
+MIT. Veja o arquivo `LICENSE`.

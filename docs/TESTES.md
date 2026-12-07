@@ -9,7 +9,7 @@
 | `testes/teste_ui.py` | `python testes/teste_ui.py src saida [claro\|escuro]` (Linux: Xvfb, python3-tk e ImageMagick `import`) | Abre todas as telas com áudio simulado e dados fictícios, mede os tempos, aplica perfis, salva e gera 28 capturas |
 | pyflakes | `python -m pyflakes src/g55` | Importações e nomes sem uso |
 
-Todos precisam terminar sem falhas antes de qualquer entrega. Compare as capturas com `capturas/`.
+Todos precisam terminar sem falhas antes de qualquer entrega. Compare as telas geradas com os mockups de `capturas/` (layout, não pixels).
 
 Observações sobre o `teste_ui.py`:
 

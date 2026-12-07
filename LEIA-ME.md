@@ -11,7 +11,7 @@ Pasta para entregar o projeto a outra plataforma de agentes de IA (ou a outro de
 | `config.ini.exemplo` | Todas as chaves, comentadas |
 | `src/` | Código-fonte da 6.0 (Python), `gerar_executavel.bat` e o LEIA-ME de uso |
 | `testes/` | Teste de lógica, teste das melhorias da 6.0 e teste de interface com áudio simulado |
-| `capturas/` | Telas de referência nos temas claro e escuro |
+| `capturas/` | Mockups de referência (claro e escuro), com dados fictícios |
 
 Diferenças para o pacote da 4.1:
 

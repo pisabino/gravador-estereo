@@ -12,7 +12,7 @@
 | 3.6 | Fim dos arquivos picados: começa sozinho, o analista para, o gravador avisa; limite de segurança |
 | 3.7 | Janela enxuta; pergunta do ticket no fim; central de configurações em abas |
 | 3.8 | Chave Detecção automática na janela principal |
-| 4.0 | Visual do Painel de Status; central de ajustes com 8 páginas e controle de cada disparo; atalhos editáveis; tema |
+| 4.0 | Visual padronizado; central de ajustes com 8 páginas e controle de cada disparo; atalhos editáveis; tema |
 | 4.1 | Desempenho, seletor sem piscar, atalhos com alternativa por teclado e captura de teclas, contraste do tema escuro |
 | 5.0 | Interface refeita em Tkinter/ttk (sem CustomTkinter), paleta neutra, modo escuro, recursos nativos do Windows |
 | 5.1 | Cantos arredondados (formas em imagem opaca esticadas em 9 partes), chave liga/desliga, cores suaves por estado |
@@ -40,7 +40,7 @@
 | Pausa por reunião pelo título da janela | O Windows mede som por programa, não por aba; o título é o sinal disponível sem extensão no navegador |
 | Ticket copiado só como sugestão | O texto copiado pode não ser do cliente da ligação |
 | SHA-256 no CSV | Mostrar que o áudio não foi alterado depois de salvo |
-| Prazo configurável, padrão perguntar aos 90 dias | O decreto do SAC fixa um mínimo e a LGPD pede guardar só o necessário; a decisão final é do jurídico |
+| Prazo configurável, padrão perguntar aos 90 dias | O decreto do SAC fixa um mínimo e a LGPD pede guardar só o necessário; a decisão do projeto é seguir o piso de 90 dias; a aplicabilidade depende do setor da operação |
 | Exclusão sem Lixeira, CSV mantido | Excluir de fato o dado pessoal e manter o histórico das ligações sem a voz |
 | Chrome dedicado descartado | Não aplicável na operação |
 
@@ -54,6 +54,7 @@
 - Áudio sem criptografia no disco local.
 - O SHA-256 fica no mesmo CSV que o usuário pode editar: mostra alteração acidental, não prova contra fraude.
 - A exclusão por prazo vale só para a pasta configurada na máquina; cópias feitas pelo usuário não são vistas.
+- A exclusão por prazo considera **todo arquivo `.mp3` da pasta configurada**, inclusive os que não são gravações do programa (quando o nome não segue o padrão, vale a data de modificação). Use uma pasta dedicada às gravações e deixe o modo em "Perguntar", que mostra a contagem antes de excluir.
 - Não testado num Windows real nesta versão: troca de headset, títulos das janelas de reunião, área de
   transferência e tempo das telas em hardware modesto.
 

@@ -1,7 +1,7 @@
 # Interface
 
 Implementação: `src/g55/ui.py` (tema, formas e estilos), `app.py`, `configuracoes.py`, `assistente.py`, `historico.py`.
-Cores e medidas: `../design-tokens.json`. Telas de referência: `../capturas/` (prefixos `claro_` e `escuro_`).
+Cores e medidas: `../design-tokens.json`. Mockups de referência: `../capturas/` (HTML em `mockups/telas.html`, dados fictícios).
 
 ## 1. Princípios
 

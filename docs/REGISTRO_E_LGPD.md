@@ -100,5 +100,4 @@ Lembrar amanhã grava `retencao_adiada_ate` = amanhã; a pergunta volta nesse di
 - **Decreto 13.135/2026, art. 19:** o SAC dos setores regulados deve guardar as gravações por no mínimo 90 dias.
 - **LGPD (Lei 13.709/2018), arts. 15 e 16:** dados pessoais (a voz é dado pessoal) devem ser eliminados quando
   deixam de ser necessários para a finalidade.
-- Por isso o prazo é configurável e o padrão é perguntar antes de excluir. Os 90 dias são um ponto de partida,
-  não uma conclusão jurídica. **Validar o prazo e o modo de exclusão com o jurídico antes de colocar em uso.**
+- Por isso o prazo é configurável e o padrão é perguntar antes de excluir. A decisão do projeto é seguir o piso de 90 dias do decreto. O decreto se aplica a setores regulados: cada operação confirma se ele vale para o seu caso (a aba LGPD do aplicativo traz esse lembrete).

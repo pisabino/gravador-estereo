@@ -66,7 +66,7 @@ As gravações passam por um prazo de guarda (LGPD), com exclusão confirmada ou
 - Teste de interface com áudio simulado: `python testes/teste_ui.py src pasta_capturas [claro|escuro]`
 - Verificação estática: `python -m pyflakes src/g55` deve sair limpo.
 - Build: `src/gerar_executavel.bat` num Windows. Gera `dist/GravadorEstereo.exe`.
-- Antes de entregar: rodar os quatro itens acima, comparar as capturas com `capturas/` e atualizar
+- Antes de entregar: rodar os quatro itens acima, comparar as telas geradas com os mockups de `capturas/` e atualizar
   `VERSAO`, o `src/LEIA-ME.md` (seção "O que mudou") e o `config.ini.exemplo`.
 
 ## 5. Ao portar para outra pilha
@@ -92,4 +92,4 @@ para que configurações e registros existentes continuem valendo.
 | `docs/DECISOES.md` | Histórico, decisões, limitações e próximos passos |
 | `design-tokens.json` | Cores, fontes, raios e tamanhos de janela |
 | `config.ini.exemplo` | Configuração comentada |
-| `capturas/` | Telas de referência da 6.0 (claro e escuro) |
+| `capturas/` | Mockups de referência da 6.0 (HTML em `docs/mockups/telas.html`, dados fictícios) |

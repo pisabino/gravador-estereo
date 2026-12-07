@@ -5,7 +5,7 @@ Independe da linguagem. A implementação de referência está em `src/`.
 
 ## 1. Contexto
 
-- O softphone é um softphone usado pela equipe de suporte, normalmente como extensão do Chrome.
+- O softphone é um softphone usado por analistas de atendimento, normalmente como extensão do Chrome.
 - O softphone não libera o áudio das ligações e não integra com o sistema de tickets.
 - O objetivo é ter, em cada máquina, um arquivo de áudio por atendimento, identificado pelo ticket,
   para consulta e para transcrição futura, guardado só pelo tempo necessário.
