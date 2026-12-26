@@ -73,6 +73,22 @@ Limitações: só Windows 10/11; a exclusão por prazo considera todo `.mp3` da 
 
 Transcrição local com Whisper, motivo e resultado do atendimento no CSV, criptografia das gravações em repouso e registro do hash fora da máquina, se a integridade precisar valer como prova.
 
+## Novidades: complemento de IA para o contexto da ligação
+
+O Gravador entrega o MP3 da ligação; `prompts/extrair-contexto-audio.md` é
+um prompt complementar (Google Gemini ou outra IA com leitura de áudio)
+que ouve esse MP3 e devolve um resumo estruturado por assunto — pontos
+discutidos, referências técnicas citadas, dúvidas (respondidas ou em
+aberto) e pendências de cada lado, pronto para colar no ticket.
+
+Não está integrado ao aplicativo (sem chamadas de IA nem upload — mantém a
+regra de privacidade por design da seção acima); é um passo manual
+seguinte, pensado para quem usa o MP3 gerado como anexo de um ticket de
+suporte. É a mesma lógica (sanitizada) usada no projeto irmão
+[`resumo-atendimento-ia`](https://github.com/pisabino/resumo-atendimento-ia),
+cujo prompt principal já incorpora esse mesmo tipo de contexto de ligação
+quando há áudio anexado.
+
 ## Estrutura
 
 ```
@@ -81,6 +97,7 @@ src/          ponto de entrada, build do executável, requirements
 docs/         especificação, arquitetura, detecção, áudio, registro e LGPD, configuração, interface, testes, decisões
 testes/       testes de lógica, de melhorias e de interface com áudio simulado
 capturas/     telas de referência (mockups com dados fictícios)
+prompts/      prompt complementar de IA para extrair contexto da ligação a partir do MP3
 AGENTS.md     guia para agentes de IA e desenvolvedores
 ```
 
