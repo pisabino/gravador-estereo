@@ -12,11 +12,13 @@ Implementação: `src/g55/audio.py` (captura e processamento) e `src/g55/recuper
 
 | Peça | Comportamento |
 |---|---|
-| `CanalGravacao(pa, dispositivo, caminho, prefixo)` | Abre o dispositivo no formato nativo (int16, taxa e canais do dispositivo), blocos de 50 ms. O callback põe na fila e marca `ultimo_bloco`, `ultimo_som` (pico ≥ 1000) e `nivel` (pico/32768 com decaimento 0,8). A thread grava o WAV e faz `flush` + `fsync` a cada 3 s. `prefixo` (bytes) entra no começo: é a pré-gravação |
+| `CanalGravacao(pa, dispositivo, caminho, prefixo, limiar)` | Abre o dispositivo no formato nativo (int16, taxa e canais do dispositivo), blocos de 50 ms. O callback põe na fila e marca `ultimo_bloco`, `ultimo_som` (pico ≥ `limiar`: 1000 no microfone, 200 na saída), os picos dos últimos 30 s (`pico_recente`) e `nivel` (pico/32768 com decaimento 0,8). A thread grava o WAV e faz `flush` + `fsync` a cada 3 s. `prefixo` (bytes) entra no começo: é a pré-gravação |
 | `GeradorSilencio` | Toca zeros na saída durante a gravação. Sem isso o loopback não entrega blocos em silêncio e a faixa do cliente encolhe e sai do tempo |
 | `Gravador` | Junta os dois canais e o gerador. Grava em partes na pasta da gravação: `_bruto_analista.wav`, `_bruto_cliente.wav`, depois `_bruto_analista_2.wav` etc. |
 | `Gravador.sem_dados(3)` | Faixas sem blocos há 3 s (headset desconectado) |
 | `Gravador.reabrir()` | Fecha a parte atual e abre a próxima no dispositivo configurado; se falhar, no padrão do Windows. Guarda a troca em `trocas` |
+| `Gravador.trocar(microfone, saida)` | Troca escolhida pelo analista (6.1): fecha a parte e abre a próxima no dispositivo escolhido; se falhar, volta aos anteriores |
+| `Gravador.pico_recente(20)` | (microfone, saída): maior pico dos últimos 20 s, para "baixo" |
 | `Gravador.niveis()` | (nível do microfone, nível da saída) para os medidores; 0 se não chegou bloco em 0,5 s |
 | `PreGravador(cfg, segundos)` | Abre microfone, loopback e gerador de silêncio e guarda os últimos N segundos em `deque`. `parar()` devolve os dois trechos alinhados pelo fim (`alinhar_pre`); menos de 0,2 s = nada |
 | `MonitorNivel` | Barras de nível do assistente e da aba Áudio (não grava) |
@@ -49,7 +51,8 @@ Implementação: `src/g55/audio.py` (captura e processamento) e `src/g55/recuper
 6. Volume (se `normalizar_volume`), em cada faixa:
    - `passa_alta(x, corte=80)`: subtrai a média móvel de 1/80 s (tira ronco e componente contínua);
    - `normalizar(x)`: blocos de 20 ms; fala = blocos com RMS ≥ max(120, 0,3 × percentil 95);
-     com pelo menos 0,5 s de fala, ganho = 3300 / RMS da fala, limitado entre 0,5 e 4;
+     fala = blocos com RMS ≥ max(40, 0,3 × percentil 95) (6.1); com pelo menos 0,5 s de fala,
+     ganho = 3300 / RMS da fala, limitado entre 0,5 e 10, e no máximo 450 / RMS do ruído (percentil 20);
      limite suave acima de 24000 (tanh até 32000). Ganho ≥ 1 dB vai para Observações.
 7. Junção (se `juntar_com`): lê `recente\analista.wav` e `recente\cliente.wav`, monta anterior + 1 s de silêncio +
    atual, herda o ticket e o início da anterior. Mesmo nome de arquivo: substitui; nome diferente (ticket novo):
@@ -81,10 +84,12 @@ e avisos de faixa sem áudio.
 |---|---|---|
 | `TAXA_SAIDA` | 16000 | Taxa do MP3 |
 | `LIMIAR_SILENCIO` | 300 | Faixa sem áudio útil (pico int16) |
-| `LIMIAR_VOZ` | 1000 | Marca "último som" durante a gravação |
+| `LIMIAR_VOZ` | 1000 | "Último som" do microfone |
+| `LIMIAR_SAIDA` | 200 | "Último som" da saída (6.1) |
+| `NIVEL_BAIXO` | 0,05 | Pico máximo em 20 s abaixo disso = som baixo (6.1) |
 | Descarga no disco | 3 s | Recuperação |
 | Sem dados | 3 s | Headset desconectado |
 | Pré-gravação | 5 s (1 a 15) | `pre_gravacao_seg` |
 | Recentes | 10 min | Janela para juntar o retorno |
 | Passa-alta | 80 Hz | Volume |
-| Alvo de volume | RMS 3300 (cerca de -20 dBFS), ganho 0,5 a 4 | Volume |
+| Alvo de volume | RMS 3300 (cerca de -20 dBFS), ganho 0,5 a 10, teto pelo ruído (RMS 450) | Volume |

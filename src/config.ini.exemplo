@@ -1,4 +1,4 @@
-; Gravador Estéreo 6.0 · exemplo de configuração
+; Gravador Estéreo 7.0 · exemplo de configuração
 ;
 ; O programa grava a configuração de cada usuário em %APPDATA%\GravadorEstereo\config.ini
 ; pela tela Ajustes. Para distribuir padrões da empresa, renomeie este arquivo para
@@ -69,6 +69,8 @@ perguntar_ticket_final = sim
 ticket_espera_min = 3
 ; Destaca o campo Ticket se ele continuar vazio depois de 1 minuto de gravação
 lembrar_ticket = sim
+; Ao parar, confirma o ticket mesmo se o campo já estiver preenchido (informar, usar o copiado ou sem ticket)
+confirmar_ticket_fim = sim
 ; Sugere o número de ticket copiado (por exemplo, de um sistema de tickets) nos 10 minutos anteriores
 sugerir_ticket_copiado = sim
 

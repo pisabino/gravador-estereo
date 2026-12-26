@@ -3,7 +3,6 @@
 A aba "Disparos" concentra o que acontece sozinho e o que fica com o analista:
 início, fim, aviso de fim, limite de segurança e perfis prontos.
 """
-import os
 import sys
 import tkinter as tk
 from tkinter import ttk
@@ -34,7 +33,7 @@ PERFIS = (
 )
 
 ABAS = (("disparos", "Disparos"), ("ticket", "Ticket"), ("avisos", "Pausa"), ("audio", "Áudio"),
-        ("softphone", "softphone"), ("arquivos", "Arquivos"), ("lgpd", "LGPD"), ("programa", "Programa"),
+        ("softphone", "Softphone"), ("arquivos", "Arquivos"), ("lgpd", "LGPD"), ("programa", "Programa"),
         ("diagnostico", "Diagnóstico"))
 RETENCAO_MODOS = {"Perguntar antes de excluir": "perguntar", "Excluir automaticamente": "automatico",
                   "Não excluir": "desligado"}
@@ -158,7 +157,10 @@ class CentralConfiguracoes(Base):
     MODOS_EXIBIDOS = ("detectar", "chrome", "edge", "firefox", "app")
 
     def __init__(self, master, cfg, ao_salvar, ao_fechar=None, abrir_assistente=None, ultima_gravacao=None,
-                 pagina="disparos", estado_atalhos=None):
+                 pagina="disparos", estado_atalhos=None, gravando=False, diagnostico=None):
+        # diagnostico: o app (estado_diagnostico, _menu_dispositivos, _trocar_dispositivo) para o áudio ao vivo
+        self.diag_app = diagnostico
+        self.gravando = gravando  # aberto durante uma gravação: só o que é seguro mudar agora
         self.ao_salvar = ao_salvar
         self.ao_fechar = ao_fechar
         self.abrir_assistente = abrir_assistente
@@ -176,10 +178,14 @@ class CentralConfiguracoes(Base):
 
         rodape = ttk.Frame(w, padding=(px(14), px(10)))
         rodape.pack(fill="x", side="bottom")
-        if abrir_assistente:
+        if abrir_assistente and not gravando:
             ttk.Button(rodape, text="Assistente passo a passo", command=self._ir_para_assistente).pack(side="left")
         ttk.Button(rodape, text="Salvar", style="Primario.TButton", command=self.salvar).pack(side="right")
         ttk.Button(rodape, text="Cancelar", command=self.cancelar).pack(side="right", padx=px(6))
+        if gravando:
+            ttk.Label(w, text="Gravação em andamento. Microfone, saída e detecção mudam a partir da próxima "
+                      "ligação; o resto vale na hora.", style="AlertaCor.TLabel", wraplength=px(620),
+                      justify="left").pack(fill="x", padx=px(16), pady=(px(10), 0))
 
         self.abas = ttk.Notebook(w)
         self.abas.pack(fill="both", expand=True, padx=px(12), pady=(px(12), 0))
@@ -239,6 +245,7 @@ class CentralConfiguracoes(Base):
             "normalizar": c.get("normalizar_volume", True),
             "mudo": c.get("alerta_canal_mudo", True),
             "lembrar": c.get("lembrar_ticket", True),
+            "confirmar": c.get("confirmar_ticket_fim", True),
             "sugerir": c.get("sugerir_ticket_copiado", True),
             "reuniao": c.get("pausa_reuniao", True),
             "juntar": c.get("juntar_retorno", True),
@@ -282,6 +289,8 @@ class CentralConfiguracoes(Base):
             self._parar_monitor()
         if aba == "lgpd":
             self._contar_vencidas()
+        if aba == "diagnostico":
+            self._atualizar_diag()
         if aba != "softphone" and self.detector is not None:
             self._parar_detector()
             self._atualizar_softphone()
@@ -377,10 +386,12 @@ class CentralConfiguracoes(Base):
         self._opcao(g, "Quando perguntar", TICKET_QUANDO, self.v["ticket_quando"], largura=14,
                     comando=self._atualizar_ticket)
         self._opcao(g, "Se ninguém responder", TICKET_ESPERA, self.v["ticket_espera"], "espera")
+        self._marcar(g, "Confirmar ao parar, mesmo com o ticket já preenchido", self.b["confirmar"], "confirmar")
         self._marcar(g, "Lembrar de informar o ticket depois de 1 minuto de gravação", self.b["lembrar"])
         self._marcar(g, "Sugerir o número de ticket copiado (por exemplo, de um sistema de tickets)", self.b["sugerir"])
-        self._dica(g, "No fim: só pergunta se o campo Ticket estiver vazio ao parar. Nunca: salva direto. Sem "
-                   "resposta no tempo escolhido, a gravação é salva como 'Sem ticket'.")
+        self._dica(g, "Ao parar, a janela oferece: informar o ticket, usar o número copiado (se houver) ou deixar "
+                   "sem ticket. Sem resposta no tempo escolhido, salva com o ticket do campo ou como 'Sem ticket'. "
+                   "Nunca: salva direto.")
         g = self._grupo(q, "Arquivo salvo")
         self._dica(g, "Um MP3 estéreo por ligação (esquerda: você; direita: cliente), numa pasta por mês. "
                    "Exemplo: 2026-12 Dezembro\\03-12 15h30 - Ticket 12345.mp3")
@@ -389,8 +400,9 @@ class CentralConfiguracoes(Base):
 
     def _atualizar_ticket(self):
         _inicio, final = TICKET_QUANDO[self.v["ticket_quando"].get()]
-        if "espera" in self.w:
-            ui.ativar(self.w["espera"], final)
+        for chave in ("espera", "confirmar"):
+            if chave in self.w:
+                ui.ativar(self.w[chave], final)
 
     # ---------------------------------------------------------- pausa/avisos
     def aba_avisos(self, q):
@@ -503,16 +515,21 @@ class CentralConfiguracoes(Base):
         for titulo, var, evento in (("Gravar / parar", self.var_atalho, "atalho"),
                                     ("Pausar / retomar", self.var_atalho_pausa, "pausa_rapida")):
             ttk.Label(g, text=titulo).grid(row=g.linha, column=0, sticky="w", pady=px(3), padx=(0, px(12)))
-            CapturaAtalho(g, var, lambda e=evento, v=var: self._verificar_atalho(e, v)).grid(
-                row=g.linha, column=1, sticky="w", pady=px(3))
+            campo = CapturaAtalho(g, var, lambda e=evento, v=var: self._verificar_atalho(e, v))
+            campo.grid(row=g.linha, column=1, sticky="w", pady=px(3))
+            if self.gravando:  # os atalhos continuam valendo para parar a gravação
+                campo.state(["disabled"])
             g.linha += 1
             texto, tipo = ESTADO_ATALHO.get(self.estado_atalhos.get(evento), ("", "suave"))
             lbl = ttk.Label(g, text=texto, style=f"{tipo.capitalize()}Cor.TLabel")
             lbl.grid(row=g.linha, column=1, sticky="w")
             g.linha += 1
             self.lbl_atalho_estado[evento] = lbl
-        self._dica(g, "Clique no campo e aperte a combinação: Ctrl, Alt, Shift ou Win com uma letra, número ou "
-                   "F1 a F12. Esc cancela. Com os Ajustes abertos, os atalhos ficam pausados.")
+        if self.gravando:
+            self._dica(g, "Para trocar os atalhos, termine a gravação. Enquanto isso eles continuam funcionando.")
+        else:
+            self._dica(g, "Clique no campo e aperte a combinação: Ctrl, Alt, Shift ou Win com uma letra, número ou "
+                       "F1 a F12. Esc cancela. Com os Ajustes abertos, os atalhos ficam pausados.")
         self.lbl_atalho = ttk.Label(q, text="", style="PerigoCor.TLabel")
         self.lbl_atalho.pack(anchor="w")
 
@@ -523,43 +540,143 @@ class CentralConfiguracoes(Base):
 
     # ----------------------------------------------------------- diagnóstico
     def aba_diagnostico(self, q):
-        g = self._grupo(q, "Situação")
-        aprendido = {True: "mantém o microfone aberto (decide pelo som)",
-                     False: "abre o microfone só na ligação", None: "ainda não observado"}
-        for titulo, valor in (("Versão", VERSAO), ("softphone", MODOS.get(self.cfg["modo"], self.cfg["modo"])),
-                              ("Programa observado", ", ".join(config.apps_para_detectar(self.cfg) or []) or
-                               "qualquer programa"),
-                              ("Microfone do softphone", aprendido.get(self.cfg.get("segura_microfone")))):
-            ttk.Label(g, text=titulo, style="Suave.TLabel").grid(row=g.linha, column=0, sticky="w",
-                                                                 padx=(0, px(12)), pady=px(1))
-            ttk.Label(g, text=valor).grid(row=g.linha, column=1, sticky="w")
-            g.linha += 1
-
-        g = self._grupo(q, "Arquivos do programa")
+        if self.diag_app is not None:
+            self._montar_audio_ao_vivo(q)
+        g = self._grupo(q, "Programa")
+        aprendido = {True: "mantém o microfone aberto", False: "abre o microfone só na ligação",
+                     None: "ainda não observado"}
+        resumo = (f"Versão {VERSAO} · {MODOS.get(self.cfg['modo'], self.cfg['modo'])} · observado: "
+                  f"{', '.join(config.apps_para_detectar(self.cfg) or []) or 'qualquer programa'} · microfone do "
+                  f"Softphone: {aprendido.get(self.cfg.get('segura_microfone'))}")
+        ttk.Label(g, text=resumo, style="Suave.TLabel", wraplength=px(600), justify="left").grid(
+            row=0, column=0, columnspan=2, sticky="w")
         botoes = ttk.Frame(g)
-        botoes.grid(row=0, column=0, columnspan=2, sticky="w")
+        botoes.grid(row=1, column=0, columnspan=2, sticky="w", pady=(px(6), 0))
         ttk.Button(botoes, text="Abrir log", command=lambda: sistema.abrir_arquivo(config.LOG_PATH)).pack(
             side="left")
         ttk.Button(botoes, text="Abrir configuração",
                    command=lambda: sistema.abrir_arquivo(config.CONFIG_PATH)).pack(side="left", padx=px(6))
-        if self.ultima_gravacao and os.path.exists(self.ultima_gravacao):
-            ttk.Button(botoes, text="Mostrar última gravação",
-                       command=lambda: sistema.mostrar_arquivo(self.ultima_gravacao)).pack(side="left")
-        g.linha = 1
-        self._dica(g, config.LOG_PATH)
-
-        g = self._grupo(q, "Restaurar")
-        botoes = ttk.Frame(g)
-        botoes.grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Button(botoes, text="Esquecer o que aprendeu do softphone", command=self._esquecer_aprendido).pack(
-            side="left")
+        ttk.Button(botoes, text="Esquecer o aprendido", command=self._esquecer_aprendido).pack(side="left")
         self.btn_restaurar = ttk.Button(botoes, text="Restaurar padrões", command=self._restaurar)
         self.btn_restaurar.pack(side="left", padx=px(6))
-        g.linha = 1
-        self._dica(g, "Restaurar volta disparos, ticket, avisos e programa ao padrão. Headset, pasta e softphone não "
-                   "mudam. Vale ao clicar em Salvar.")
+        g.linha = 2
+        self._dica(g, "Restaurar volta disparos, ticket, avisos e programa ao padrão (headset, pasta e softphone "
+                   "ficam). Esquecer e restaurar valem ao clicar em Salvar.")
         self.lbl_diag = ttk.Label(q, text="")
         self.lbl_diag.pack(anchor="w")
+
+    # ---------------------------------------------- áudio ao vivo (6.4)
+    NIVEL_TEXTO = {"normal": "Normal", "instavel": "Instável", "erro": "Erro"}
+
+    def _montar_audio_ao_vivo(self, q):
+        """Os detalhes que saíram da janela principal: situação, ações, dispositivos, níveis e eventos.
+        Todos os controles existem desde o início (a altura da janela não muda); o texto é atualizado."""
+        g = self._grupo(q, "Áudio ao vivo")
+        self.lbl_diag_nivel = ttk.Label(g, text="", style="Negrito.TLabel")
+        self.lbl_diag_nivel.grid(row=0, column=0, sticky="w", padx=(0, px(12)))
+        self.lbl_diag_texto = ttk.Label(g, text="\n", wraplength=px(470), justify="left")  # 2 linhas
+        self.lbl_diag_texto.grid(row=0, column=1, sticky="w")
+        botoes = ttk.Frame(g)
+        botoes.grid(row=1, column=0, columnspan=2, sticky="w", pady=(px(8), px(6)))
+        self.btn_diag_gravar_de = ttk.Button(botoes, text="Gravar da saída sugerida", style="Primario.TButton",
+                                             command=self._diag_gravar_de)
+        self.btn_diag_gravar_de.pack(side="left", padx=(0, px(6)))
+        self.btn_diag_saida = ttk.Button(botoes, text="Trocar saída",
+                                         command=lambda: self.diag_app._menu_dispositivos("saida",
+                                                                                         self.btn_diag_saida))
+        self.btn_diag_saida.pack(side="left", padx=(0, px(6)))
+        self.btn_diag_mic = ttk.Button(botoes, text="Trocar microfone",
+                                       command=lambda: self.diag_app._menu_dispositivos("mic", self.btn_diag_mic))
+        self.btn_diag_mic.pack(side="left")
+        self.diag_valores = {}
+        linha = 2
+        for chave, titulo in (("microfone", "Microfone"), ("saida", "Saída gravada"),
+                              ("onde_toca", "Softphone tocando em")):
+            ttk.Label(g, text=titulo, style="Suave.TLabel").grid(row=linha, column=0, sticky="w", pady=px(1))
+            lbl = ttk.Label(g, text="")
+            lbl.grid(row=linha, column=1, sticky="w")
+            self.diag_valores[chave] = lbl
+            linha += 1
+        self.diag_barras = {}
+        for chave, titulo in (("mic", "Você"), ("saida", "Cliente")):
+            ttk.Label(g, text=titulo, style="Suave.TLabel").grid(row=linha, column=0, sticky="w", pady=px(2))
+            barra = ttk.Progressbar(g, style="Medidor.Horizontal.TProgressbar", maximum=100, length=px(320))
+            barra.grid(row=linha, column=1, sticky="w")
+            self.diag_barras[chave] = barra
+            linha += 1
+        g.linha = linha
+
+        g = self._grupo(q, "Eventos")
+        self.lbl_eventos_titulo = ttk.Label(g, text="", style="Suave.TLabel")
+        self.lbl_eventos_titulo.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.lbl_eventos = []
+        for i in range(4):  # as 4 mudanças mais recentes, da mais nova para a mais antiga, uma linha cada
+            hora = ttk.Label(g, text=" ", style="Suave.TLabel")
+            hora.grid(row=i + 1, column=0, sticky="w", padx=(0, px(10)))
+            texto = ttk.Label(g, text="")
+            texto.grid(row=i + 1, column=1, sticky="w")
+            self.lbl_eventos.append((hora, texto))
+        g.linha = 5
+
+    @staticmethod
+    def _sem_prefixo(texto):
+        """'Erro: sem som...' -> 'Sem som...' (o nível já aparece ao lado)."""
+        for p in ("Erro: ", "Instável: "):
+            if texto.startswith(p):
+                texto = texto[len(p):]
+                return texto[:1].upper() + texto[1:]
+        return texto
+
+    def _diag_gravar_de(self):
+        d = self.diag_app.estado_diagnostico()
+        if d.get("sugestao"):
+            self.diag_app._trocar_dispositivo("saida", d["sugestao"])
+            self._atualizar_diag(agendar=False)
+
+    def _atualizar_diag(self, agendar=True):
+        if agendar and getattr(self, "_diag_after", None):
+            self.win.after_cancel(self._diag_after)  # uma só atualização em andamento
+        self._diag_after = None
+        if self.diag_app is None or not self.win.winfo_exists() or self._aba_atual() != "diagnostico":
+            return
+        d = self.diag_app.estado_diagnostico()
+        estilo = {"normal": "OkCor", "instavel": "AlertaCor", "erro": "PerigoCor"}.get(d["nivel"], "Suave")
+        self.lbl_diag_nivel.configure(text=self.NIVEL_TEXTO.get(d["nivel"], "Parado"),
+                                      style=f"{estilo}.TLabel")
+        self.lbl_diag_texto.configure(text=self._sem_prefixo(d["texto"]))
+        gravando = d["gravando"]
+        for b in (self.btn_diag_saida, self.btn_diag_mic):
+            b.state(["!disabled"] if gravando else ["disabled"])
+        sug = d.get("sugestao")
+        self.btn_diag_gravar_de.configure(text=f"Gravar de {sug.split(' (')[0]}" if sug else
+                                          "Gravar da saída sugerida")
+        self.btn_diag_gravar_de.state(["!disabled"] if (gravando and sug) else ["disabled"])
+        for chave in ("microfone", "saida"):
+            if gravando:
+                nome, situacao = d[chave]
+                self.diag_valores[chave].configure(text=f"{nome} · {situacao}")
+            else:
+                self.diag_valores[chave].configure(text="—")
+        self.diag_valores["onde_toca"].configure(text=d.get("onde_toca", "—"))
+        niveis = d.get("niveis") or (0.0, 0.0)
+        for chave, nivel in zip(("mic", "saida"), niveis):
+            self.diag_barras[chave]["value"] = min(100, (nivel ** 0.5) * 140)
+        eventos = list(reversed(d["eventos"]))[:4]
+        self.lbl_eventos_titulo.configure(text=d["titulo_eventos"] if eventos else
+                                          "Nenhum evento ainda. Eles aparecem durante a gravação.")
+        for i, (hora, texto) in enumerate(self.lbl_eventos):
+            if i < len(eventos):
+                quando, nivel, msg = eventos[i]
+                hora.configure(text=f"{quando:%H:%M:%S}")
+                linha = f"{self.NIVEL_TEXTO[nivel]} · {self._sem_prefixo(msg)}"
+                texto.configure(text=linha if len(linha) <= 80 else linha[:79] + "…",
+                                style={"erro": "PerigoCor.TLabel", "instavel": "AlertaCor.TLabel"}.get(
+                                    nivel, "TLabel"))
+            else:
+                hora.configure(text=" ")
+                texto.configure(text="")
+        if agendar:
+            self._diag_after = self.win.after(250 if gravando else 1000, self._atualizar_diag)
 
     def _esquecer_aprendido(self):
         self.cfg["segura_microfone"] = None
@@ -632,6 +749,7 @@ class CentralConfiguracoes(Base):
         c["normalizar_volume"] = self.b["normalizar"].get()
         c["alerta_canal_mudo"] = self.b["mudo"].get()
         c["lembrar_ticket"] = self.b["lembrar"].get()
+        c["confirmar_ticket_fim"] = self.b["confirmar"].get()
         c["sugerir_ticket_copiado"] = self.b["sugerir"].get()
         c["pausa_reuniao"] = self.b["reuniao"].get()
         c["palavras_reuniao"] = [p.strip() for p in self.v["palavras"].get().split(",") if p.strip()]

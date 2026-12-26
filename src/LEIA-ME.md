@@ -1,6 +1,89 @@
-# Gravador Estéreo · versão 6.0.1
+# Gravador Estéreo · versão 7.0.0
 
 Programa para Windows que grava as ligações do softphone num único MP3 estéreo, pede o número do ticket e registra ticket, data e hora. Funciona só na máquina, sem serviço pago.
+
+## Instalador (.msi)
+
+O programa agora pode ser instalado por um `.msi`:
+
+- **Para quem instala:** duplo clique no `GravadorEstereo-7.0.0.msi`. Não pede administrador (instala só para o usuário), em `%LOCALAPPDATA%\Programs\GravadorEstereo`, com atalhos no Menu Iniciar e na Área de Trabalho.
+- **Atualizar:** instalar uma versão mais nova substitui a anterior sozinha. Uma versão mais antiga é bloqueada ("Já existe uma versão mais nova...").
+- **Desinstalar:** em Configurações > Aplicativos > Aplicativos instalados > Gravador Estéreo. Gravações, `registro_gravacoes.csv` e configuração (`%APPDATA%\GravadorEstereo`) **não** são apagados.
+- **Iniciar com o Windows:** se estava ligado no `.exe` solto, passa a apontar para o instalado na primeira vez que ele abrir.
+- **Instalação em massa (TI):** `msiexec /i GravadorEstereo-7.0.0.msi /qn` (sem janelas), na sessão de cada usuário.
+
+### Como gerar e testar (num Windows)
+
+1. Instale o Python 3.12 ou 3.13 e o WiX Toolset: com o .NET SDK 8, `dotnet tool install --global wix --version 5.0.2` (o WiX 3.14 também serve).
+2. Rode `gerar_instalador.bat`. Ele gera o `.exe` e depois o `dist\GravadorEstereo-X.Y.Z.msi`.
+3. Rode `testar_instalador.bat`. Ele instala sem perguntas, confere pasta, atalhos, registro e "Aplicativos instalados", abre o programa, desinstala e confere que gravações e configuração ficaram. Para terminar com ele instalado: `testar_instalador.bat -ManterInstalado`.
+
+Arquivos: `instalador/GravadorEstereo.wxs` (fonte do instalador; o UpgradeCode não pode mudar), `instalador/testar_instalador.ps1` e `instalador/verificar_msi.py` (confere um MSI sem instalar, no Linux com msitools).
+
+O Windows SmartScreen pode avisar "Editor desconhecido" porque o instalador não tem assinatura digital. Para distribuir na empresa, vale assinar com o certificado de assinatura da própria empresa, se houver, ou liberar o arquivo com a TI.
+
+## O que mudou na versão 7.0
+
+**Versão empacotada para Windows.** Reúne as melhorias da 6.1 à 6.4, com instalador `.msi` por usuário, gerado e testado num Windows limpo pelo GitHub Actions. Corrige também a exclusão do próprio `GravadorEstereo.exe` dos sinais de som, que a 6.0.1 deste repositório não reconhecia pelo nome.
+
+## O que mudou na versão 6.4
+
+**Janela principal com semáforo; detalhes em Ajustes > Diagnóstico.**
+
+- **Semáforo do áudio:** três luzes (verde, amarela, vermelha) abaixo do cartão de estado. Uma acende durante a gravação; fora dela ficam apagadas. A luz só muda se a situação continuar por 3 s. Parar o mouse sobre as luzes mostra o motivo; clicar abre Ajustes > Diagnóstico.
+- **Resolver:** com a luz vermelha, aparece o botão "Resolver", que abre o diagnóstico com as ações.
+- **Ajustes > Diagnóstico** ganhou:
+  - **Áudio ao vivo:** situação, "Gravar de [saída]" (quando o softphone toca em outra saída), "Trocar saída", "Trocar microfone", microfone e saída gravados com o estado de cada lado, onde o softphone está tocando e os medidores. Atualiza 4 vezes por segundo durante a gravação.
+  - **Eventos:** as 4 últimas mudanças de luz da gravação, com hora. Continuam visíveis depois que a gravação termina.
+  - **Programa:** versão, log, configuração, esquecer o aprendido e restaurar, numa seção só.
+- **Espaçamento da 6.2 de volta**, com o cronômetro grande. A janela cresce e diminui conforme o conteúdo ("Juntar", sugestão de ticket, "Resolver"), sem espaço vazio reservado.
+- **Bandeja:** com instabilidade ou erro, o ícone ganha um selo âmbar ou vermelho e a dica mostra o motivo.
+- **Ticket:** o lembrete é só a borda âmbar do campo.
+- **Barra inferior numa linha:** sinal ao vivo e "Detectar agora". Os atalhos aparecem em Ajustes > Programa; se o atalho de gravar falhar, o aviso vai para o status.
+
+## O que mudou na versão 6.3
+
+**Janela principal compacta:** de 720 para 521 px de altura (28% menor), com as mesmas funções e tamanho fixo.
+
+| Parte | Antes | Agora |
+|---|---|---|
+| Cartão de estado | Estado, cronômetro grande, dispositivos e espaço do "Juntar" | Estado, origem e cronômetro numa linha; status em até 2 linhas ("Começou às 19:50.") |
+| Diagnóstico | Medidores em 2 linhas, mensagem de 3 linhas | Medidores lado a lado; mensagens reescritas para 2 linhas; os dispositivos aparecem na mensagem Normal |
+| Juntar com a ligação anterior | Linha própria no cartão | Na linha de ações do diagnóstico, quando ela está livre (sem erro ou instabilidade) |
+| Ticket | Título, campo e uma linha para lembrete e sugestão | O título vira o lembrete ("Ticket · informe o número", em âmbar) e "Usar o copiado" fica na mesma linha |
+| Detecção automática | Texto em 2 linhas e "+15 min" ao lado do texto | Texto em 1 linha; "+15 min" na linha da chave |
+
+## O que mudou na versão 6.2
+
+**Diagnóstico do áudio em painel fixo.** A janela principal tem sempre o mesmo tamanho: avisos, ações, "Juntar", lembrete e sugestão de ticket ocupam espaços reservados e não empurram mais a tela.
+
+Abaixo do cartão de estado fica o painel do áudio da ligação:
+
+| Indicador | Quando acende | O que o painel diz |
+|---|---|---|
+| **Normal** (verde) | Os dois lados chegando bem | Quais saídas seguem gravando: "Tudo certo. Seguem gravando o microfone X e a saída Y." Nos primeiros 20 s: "Verificando o áudio..." |
+| **Instável** (âmbar) | Som do cliente ou do microfone baixo; cortes curtos no áudio; fone desconectado e gravação seguindo no padrão do Windows | O que está oscilando e que a gravação continua. Ações: Trocar saída (ou microfone) e Ajustes de áudio |
+| **Erro** (vermelho) | Um lado sem som há 20 s enquanto o outro fala; o softphone tocando em outra saída; áudio que parou e não voltou | Qual é o erro e como resolver. Ações: Gravar de [saída], Trocar saída ou microfone, Ajustes de áudio |
+
+- Uma situação nova só aparece depois de continuar por **3 s**. Assim o painel não pisca com oscilações rápidas. Exceção: a troca de dispositivo feita pelo analista aparece na hora.
+- Os medidores "Você" e "Cliente" ficam no painel. Fora da gravação, os indicadores ficam apagados.
+- Erros notificam uma vez por gravação e vão para o log, como antes.
+
+## O que mudou na versão 6.1
+
+Pontos levantados no uso real.
+
+| # | Ponto | O que mudou |
+|---|---|---|
+| 1 | Corrigir ticket não renomeava | "Ouvir" agora abre uma cópia do MP3, então o player não prende o original. Se o arquivo estiver preso, o erro aparece dentro da janela de correção ("o arquivo está aberto em outro programa"), e não só no rodapé. A correção fica no log. A lista mostra o nome novo na hora |
+| 2 | Excluir gravações | Botão **Excluir** na janela Gravações, com confirmação. Dá para escolher várias com Ctrl. A exclusão é definitiva e a linha do CSV recebe "Áudio excluído pelo usuário em dd/mm/aaaa." |
+| 3 | Ajustes durante a gravação | Os Ajustes abrem mesmo gravando. O que é do som da ligação (microfone, saída, detecção) passa a valer na próxima ligação; o resto vale na hora. Os atalhos continuam ativos para parar a gravação. Ligação de teste e troca de atalho ficam para depois |
+| 4 | Som baixo ou mudo | O aviso no cartão traz ações: **Gravar de [saída]** (quando o softphone está tocando em outra saída, troca com um clique), **Trocar saída** ou **Trocar microfone** (lista os dispositivos e marca onde há som agora) e **Ajustes de áudio**. A troca acontece no meio da ligação, sem perder o que já foi gravado |
+| 5 | Cliente "sem som", mas audível no fundo | O aviso usava um limite de 3% de volume para a saída. Voz de telefone, ainda mais passando pelo FxSound, chega abaixo disso. O limite da saída passou para 0,6%, o mesmo da detecção. O aviso agora separa **mudo** (vermelho) de **baixo** (âmbar). Ao salvar, o volume de voz baixa sobe até 10x (+20 dB, antes 4x), sem aumentar o chiado de fundo acima de um teto |
+| 6 | Janelas atrás do gravador | Ajustes, Gravações, assistente, pausa e diálogos ficam sempre acima da janela do gravador, inclusive com "Manter na frente" ligado |
+| 7 | Confirmação do ticket ao parar | Ao parar, a janela oferece: informar o ticket (já preenchido com o do campo), **Usar o copiado: N** (se houver um ticket copiado na ligação ou nos 10 min antes) ou **Deixar sem ticket**. Opção em Ajustes > Ticket: "Confirmar ao parar, mesmo com o ticket já preenchido" (ligada por padrão) |
+
+Sobre o item 5: num log real, o Windows registrava o softphone tocando enquanto o gravador avisava "sem som do cliente". A gravação estava ouvindo a saída **FxSound Speakers**. Se o cliente continuar baixo, confira em Ajustes > Áudio se a saída certa é o FxSound ou o fone (Realtek). O botão "Trocar saída" mostra em qual delas há som durante a ligação.
 
 ## O que mudou na versão 6.0.1
 
@@ -101,7 +184,7 @@ Nova aba **Ajustes > LGPD**:
   - fonte Segoe UI;
   - seletores de pasta e de arquivo do Windows.
 - **Janela principal compacta:** estado e tempo, campo Ticket, um botão para gravar, a chave Detecção automática e os botões Pausar, Gravações e Ajustes. Embaixo ficam o sinal ao vivo e o Detectar agora.
-- **Ajustes em abas:** Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, Programa e Diagnóstico. As opções são as mesmas da 4.1, em listas de escolha e caixas de marcar.
+- **Ajustes em abas:** Disparos, Ticket, Pausa, Áudio, Softphone, Arquivos, Programa e Diagnóstico. As opções são as mesmas da 4.1, em listas de escolha e caixas de marcar.
 - **O resto não mudou:** detecção, gravação, ticket, pausa, atalhos e configuração continuam iguais, e o config.ini da 4.x continua valendo.
 - **Pacote menor:** o executável não leva mais o CustomTkinter.
 
@@ -125,7 +208,7 @@ Nova aba **Ajustes > LGPD**:
 | Ticket e salvamento | Quando perguntar o ticket (no fim, no início, nos dois, nunca) · Tempo para responder (1, 3, 5 min ou esperar) |
 | Pausa e avisos | Duração da pausa pelo atalho · Bipe · Notificações do Windows |
 | Áudio | Microfone, saída, barras de teste e separação das vozes |
-| softphone | Onde o softphone roda e a ligação de teste |
+| Softphone | Onde o softphone roda e a ligação de teste |
 | Arquivos | Pasta e qualidade do MP3 |
 | Programa | Manter na frente · Abrir com o Windows · Tema · Atalhos de teclado editáveis (valem na hora, sem reabrir) |
 | Diagnóstico | Versão, modo observado, abrir log e configuração, esquecer o que foi aprendido, restaurar padrões |
@@ -155,7 +238,7 @@ Novas chaves no `config.ini`: `sensibilidade`, `iniciar_pelo_microfone`, `descar
 |---|---|
 | Gravação | Começar a gravar sozinho · Parar sozinho no fim da ligação · Limite de segurança (desligado, 5, 10, 15 ou 30 min) · Perguntar o ticket antes de salvar (desligado = salvamento automático) · Pedir o ticket no início · Remover vazamento entre as vozes · Manter a janela na frente · Abrir com o Windows |
 | Áudio | Microfone e saída, com barras de volume para testar |
-| softphone | Onde o softphone roda e a ligação de teste |
+| Softphone | Onde o softphone roda e a ligação de teste |
 | Arquivos | Pasta das gravações e qualidade do MP3 |
 
 O **assistente passo a passo** continua disponível na própria central.
@@ -192,11 +275,11 @@ O **assistente passo a passo** continua disponível na própria central.
 
 ## O que mudou na versão 3.3
 
-Correção feita a partir do `gravador.log` de uma máquina real com a extensão do softphone no Chrome:
+Correção feita a partir do `gravador.log` de uma máquina de referência com a extensão do softphone no Chrome:
 
 - Nessa máquina, o **Windows não informa** que o Chrome está usando o microfone. O sinal do microfone nunca aparecia, e a versão 3.2 exigia esse sinal para começar a gravar. Agora o microfone é **opcional**.
 - **Início:** quando o softphone começa a tocar som (toque ou voz do cliente).
-- **Fim:** quando a **saída de áudio do softphone fecha**. No log real, ela abriu no início da ligação e fechou no fim (14:47:24 → 14:59:30). Se a saída ficar aberta, vale a regra de silêncio.
+- **Fim:** quando a **saída de áudio do softphone fecha**. No log real, ela abriu no início da ligação e fechou no fim (cerca de 12 minutos). Se a saída ficar aberta, vale a regra de silêncio.
 - O **teste do assistente** agora identifica o softphone pelo som, ignorando o FxSound e músicas que já estavam tocando.
 - Reproduzindo o log real, a versão 3.3 começaria a gravar às 14:47:26, pararia às 14:59:34 e gravaria a ligação das 15:05, que não tinha sido gravada.
 
@@ -223,7 +306,7 @@ O gravador diferencia **programas**, não abas. Com o softphone e as reuniões n
 - **Toque não atendido** (ninguém falou no microfone) é descartado, sem perguntar ticket.
 - O log registra cada mudança dos sinais: microfone, som do softphone e saída de áudio.
 
-**Quem já usa a versão 3:** depois de atualizar, abra **Ajustes > softphone** e refaça a **ligação de teste** no passo softphone.
+**Quem já usa a versão 3:** depois de atualizar, abra **Ajustes > Softphone** e refaça a **ligação de teste** no passo softphone.
 
 ## O que mudou na versão 3
 
@@ -250,7 +333,7 @@ Alguns antivírus desconfiam de executáveis novos gerados dessa forma. Se o ant
 1. Copie o `GravadorEstereo.exe` para uma pasta, por exemplo `Documentos\GravadorEstereo`, e abra.
 2. O assistente abre sozinho:
    1. **Áudio:** escolha o headset no microfone e na saída. Fale e toque um som para ver as barras mexerem.
-   2. **softphone:** escolha onde ele roda ou deixe em "detectar". Clique em **Fazer ligação de teste**, faça ou atenda uma ligação curta e desligue. O gravador mostra o que encontrou.
+   2. **Softphone:** escolha onde ele roda ou deixe em "detectar". Clique em **Fazer ligação de teste**, faça ou atenda uma ligação curta e desligue. O gravador mostra o que encontrou.
    3. **Gravações:** escolha a pasta, a qualidade e se ele deve abrir junto com o Windows.
 3. Clique em **Concluir**.
 

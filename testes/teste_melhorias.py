@@ -143,7 +143,14 @@ confere("pré-gravação alinhada em 3 s", len(pre["analista"]["dados"]) == 9600
 x = voz(3, 16000, amp=400) + 0
 y, g = audio.normalizar(audio.passa_alta(x + 3000))
 confere("passa-alta tira o deslocamento", abs(float(audio.passa_alta(x + 3000)[2000:-2000].mean())) < 30)
-confere("voz baixa ganha volume (limite +12 dB)", 6 <= g <= 12.1, f"{g} dB")
+confere("voz baixa ganha volume (limite +20 dB)", 12 <= g <= 20.1, f"{g} dB")
+# voz de telefone baixa com chiado de fundo: o ganho para antes de o chiado passar de 450 de RMS
+rng = np.random.default_rng(1)
+fala = np.concatenate([voz(1, 16000, amp=300), rng.normal(0, 60, 16000).astype(np.float32)] * 3)
+yr, gr = audio.normalizar(fala)
+ruido_depois = float(np.sqrt((yr[16000:32000] ** 2).mean()))
+confere("chiado não vira barulho (teto pelo ruído)", gr < 20 and ruido_depois <= 470,
+        f"{gr} dB, chiado {ruido_depois:.0f}")
 _, g3 = audio.normalizar(voz(3, 16000, amp=50))
 confere("ruído de fundo não é amplificado", g3 == 0.0, f"{g3} dB")
 z, g2 = audio.normalizar(voz(3, 16000, amp=30000))
@@ -158,10 +165,34 @@ confere("ticket copiado", all(registro.extrair_ticket(k) == v for k, v in casos.
 
 # 10) reunião aberta
 titulos = ["Meet - abc-defg-hij - Google Chrome", "Reunião com Ana | Microsoft Teams", "Zoom Meeting",
-           "Chat | Microsoft Teams", "softphone - Google Chrome", "Planilha.xlsx - Excel"]
+           "Chat | Microsoft Teams", "Softphone - Google Chrome", "Planilha.xlsx - Excel"]
 achou = [t for t in titulos if sistema.reuniao_aberta([t])]
 confere("reuniões reconhecidas", achou == titulos[:3], achou)
 confere("palavra extra", sistema.reuniao_aberta(["Webex - Sala 3"], ["webex"]) == "Webex - Sala 3")
+
+# arquivo preso por outro programa (player): erro claro e nada muda no CSV
+alvo = [l for l in registro.ler(cfg) if l["Arquivo"].endswith(".mp3")][-1]
+caminho_alvo = os.path.join(cfg["pasta"], alvo["Arquivo"])
+original_replace = os.replace
+def preso(*a, **k):
+    raise PermissionError(13, "O arquivo já está sendo usado por outro processo")
+os.replace = preso
+try:
+    registro.corrigir_ticket(cfg, caminho_alvo, "888888")
+    preso_ok = False
+except OSError as e:
+    preso_ok = "aberto em outro programa" in registro.motivo_erro(e)
+finally:
+    os.replace = original_replace
+confere("arquivo preso: mensagem clara", preso_ok)
+confere("arquivo preso: CSV sem mudança", any(l["Arquivo"] == alvo["Arquivo"] for l in registro.ler(cfg)))
+
+# exclusão pelo usuário: anotação própria
+feitas, _t, erros = registro.excluir(cfg, [(caminho_alvo, None, os.path.getsize(caminho_alvo))],
+                                     nota="Áudio excluído pelo usuário em 08/12/2026.")
+linha = next(l for l in registro.ler(cfg) if l["Arquivo"] == alvo["Arquivo"])
+confere("exclusão pelo usuário", feitas == 1 and not os.path.exists(caminho_alvo)
+        and "excluído pelo usuário" in linha["Observações"], erros)
 
 # gravação sem áudio (parada logo ao iniciar): descarta sem erro e sem linha no CSV
 n_antes = len(registro.ler(cfg))
@@ -175,3 +206,4 @@ confere("gravação vazia fora do CSV", len(registro.ler(cfg)) == n_antes)
 
 shutil.rmtree(os.environ["APPDATA"], ignore_errors=True)
 print("TUDO OK" if ok else "HÁ FALHAS")
+sys.exit(0 if ok else 1)

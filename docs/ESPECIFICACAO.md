@@ -1,11 +1,11 @@
-# Especificação funcional · Gravador Estéreo 6.0
+# Especificação funcional · Gravador Estéreo 7.0.0
 
 Requisitos numerados (RF = funcional, RN = não funcional) com critérios de aceite.
 Independe da linguagem. A implementação de referência está em `src/`.
 
 ## 1. Contexto
 
-- O softphone é um softphone usado por analistas de atendimento, normalmente como extensão do Chrome.
+- O softphone é usado por analistas de atendimento, normalmente como extensão do Chrome.
 - O softphone não libera o áudio das ligações e não integra com o sistema de tickets.
 - O objetivo é ter, em cada máquina, um arquivo de áudio por atendimento, identificado pelo ticket,
   para consulta e para transcrição futura, guardado só pelo tempo necessário.
@@ -42,7 +42,8 @@ Independe da linguagem. A implementação de referência está em `src/`.
   N segundos (padrão 5, máximo 15) do microfone e da saída. Ela só fica ligada com a detecção automática ativa;
   ao iniciar uma gravação (automática ou manual) com ela ligada, esse trecho entra no começo da gravação e o horário de início recua os N segundos. Fica anotado no CSV.
 - **RF52** Volume: ao salvar, cada faixa passa por filtro passa-alta de 80 Hz e por ajuste de volume
-  (alvo de RMS 3300 na fala, ganho entre 0,5 e 4, limite suave). O ajuste em dB vai para Observações.
+  (alvo de RMS 3300 na fala, ganho entre 0,5 e 10 na 6.1; o ganho para antes de o ruído de fundo, percentil 20 dos
+  blocos, passar de RMS 450; limite suave). O ajuste em dB vai para Observações.
   Opção para desligar.
 - **RF53** Espaço em disco: abaixo de 100 MB livres (pasta das gravações ou pasta de dados), não inicia e avisa.
   Abaixo de 1 GB, avisa no máximo uma vez por hora.
@@ -82,12 +83,19 @@ Independe da linguagem. A implementação de referência está em `src/`.
   fica limpo ao fim de cada gravação. O valor digitado vai para o `info.json` (recuperação).
 - **RF21** Pergunta do ticket configurável: no fim (se o campo estiver vazio), no início, nos dois, nunca.
 - **RF22** A pergunta do fim não bloqueia: a próxima ligação continua sendo detectada.
-  Sem resposta no tempo configurado (1, 3, 5 min ou esperar), salva como "Sem ticket".
+  Sem resposta no tempo configurado (1, 3, 5 min ou esperar), salva com o ticket do campo ou como "Sem ticket".
+- **RF23** (6.1) Confirmação ao parar: a janela "Ticket da ligação" mostra a hora e a duração, o campo já
+  preenchido com o ticket digitado, "Salvar", "Usar o copiado: N" (se houver ticket copiado na ligação ou nos 10 min
+  antes, diferente do digitado) e "Deixar sem ticket". Com `confirmar_ticket_fim` (padrão sim), aparece mesmo com o
+  campo preenchido.
 - **RF56** Lembrete (6.0): campo vazio depois de 60 s de gravação ganha contorno âmbar e o texto
   "Informe o ticket desta ligação." Some ao digitar.
 - **RF57** Ticket copiado (6.0): o gravador observa a área de transferência. Se o texto copiado for um ticket
   (4 a 8 dígitos, com ou sem "#", "Ticket N" ou link do sistema de tickets `.../Ticket/Edit/N`) até 10 min antes ou
   durante a gravação, aparece "Usar o ticket copiado: N". O que já estava copiado ao abrir o programa é ignorado.
+- **RF59** (6.1) "Ouvir" abre uma cópia do MP3 numa pasta temporária, para o player não prender o original.
+  Se a correção ou a exclusão encontrar o arquivo preso, a mensagem diz que ele está aberto em outro programa,
+  dentro da própria janela, e o caso vai para o log.
 - **RF58** Correção de ticket (6.0): na janela Gravações, corrigir o ticket renomeia o MP3, ajusta as tags,
   atualiza a linha do CSV com a nota "Ticket corrigido em dd/mm/aaaa hh:mm (antes: X)" e refaz o SHA-256.
 
@@ -106,9 +114,51 @@ Independe da linguagem. A implementação de referência está em `src/`.
 
 ### Indicação (6.0)
 
-- **RF60** Medidores "Você" e "Cliente" no cartão durante a gravação, atualizados a cada 250 ms.
-- **RF61** Canal mudo: depois de 20 s de gravação, se um lado estiver 20 s sem som enquanto o outro falou nos
-  últimos 5 s, mostrar o aviso no cartão e uma notificação (uma por gravação e por lado).
+- **RF60** Medidores "Você" e "Cliente" no painel de diagnóstico, atualizados a cada 250 ms (zerados fora da gravação).
+- **RF69** (6.2) Painel de diagnóstico do áudio, de altura fixa, abaixo do cartão: três indicadores (Normal verde,
+  Instável âmbar, Erro vermelho; só um aceso durante a gravação, todos apagados fora dela), os medidores, uma
+  mensagem de até 3 linhas e uma linha de ações. Uma situação nova só aparece se continuar por 3 s (a troca feita
+  pelo analista e a reconexão do fone aparecem na hora). Classificação, na ordem:
+  1. até 20 s depois de uma troca, ou nos primeiros 20 s: Normal, "Verificando o áudio...";
+  2. fone reconectado no padrão (30 s): Instável; áudio parado que não voltou (10 s): Erro;
+  3. algum lado sem blocos há 1 s (cortes curtos): Instável;
+  4. softphone tocando em outra saída com o cliente mudo ou baixo: Erro com "Gravar de [saída]";
+  5. cliente mudo 20 s com o analista falando, ou microfone mudo com o cliente falando: Erro;
+  6. cliente ou microfone com pico máximo < 5% em 20 s: Instável;
+  7. senão: Normal, "Tudo certo. Seguem gravando o microfone X e a saída Y."
+- **RF71** (6.4, substitui RF69 na janela principal e RF70b/RF70c) Janela principal com o espaçamento da 6.2 e
+  altura conforme o conteúdo (sem espaço reservado). O diagnóstico na janela é só um semáforo de três luzes
+  (verde Normal, amarela Instável, vermelha Erro; apagadas fora da gravação), com dica ao parar o mouse (o motivo) e
+  clique que abre Ajustes > Diagnóstico. Com a luz vermelha, aparece "Resolver" (abre o diagnóstico). A
+  classificação e o atraso de 3 s seguem o RF69. Lembrete do ticket só pela borda âmbar. Barra inferior numa linha.
+- **RF72** (6.4) Ajustes > Diagnóstico: "Áudio ao vivo" (nível e texto sem o prefixo, "Gravar de [saída]" quando há
+  sugestão, "Trocar saída" e "Trocar microfone" com o menu de dispositivos, microfone e saída gravados com "com som"
+  ou "sem som há N s", onde o softphone toca, medidores; atualiza a cada 250 ms gravando e 1 s parado, só com a aba
+  visível); "Eventos" (as 4 mudanças de luz mais recentes, hora e texto em uma linha; ficam até a próxima gravação);
+  "Programa" (resumo, abrir log e configuração, esquecer o aprendido, restaurar).
+- **RF73** (6.4) Bandeja: com Instável ou Erro durante a gravação, selo âmbar ou vermelho com "!" no ícone e o
+  motivo na dica do ícone.
+- **RF70c** (6.3, substituído pelo RF71) Janela compacta (521 px de altura no tema claro, a 96 dpi): estado, origem e cronômetro (base + 9)
+  numa linha; status em 2 linhas pequenas; medidores lado a lado; mensagem do diagnóstico em 2 linhas; "Juntar" na
+  linha de ações do diagnóstico quando ela está livre (ações de erro ou instabilidade têm prioridade); título do
+  ticket vira o lembrete e divide a linha com "Usar o copiado: N"; texto da detecção em 1 linha e "+15 min" na linha
+  da chave. Ao iniciar, o status mostra "Começou às HH:MM." (os dispositivos aparecem no diagnóstico).
+- **RF70b** (6.2) Janela principal de tamanho fixo: status do cartão (2 linhas), "Juntar" (uma linha de botão),
+  lembrete e sugestão de ticket, texto da detecção (2 linhas) e mensagem do diagnóstico (3 linhas) têm espaço
+  reservado; a janela não muda de tamanho entre os estados.
+- **RF61** Canal mudo (6.1): depois de 20 s de gravação, se um lado estiver 20 s sem som enquanto o outro falou nos
+  últimos 5 s, mostrar o aviso no cartão (vermelho) e uma notificação (uma por gravação e por lado). "Som" na saída =
+  pico ≥ 200 (0,6%, como a detecção); no microfone = pico ≥ 1000 (3%, por causa do ruído do ambiente).
+- **RF64** Som baixo (6.1): lado com som nos últimos 20 s, mas pico máximo abaixo de 5% → aviso em âmbar
+  ("O som do cliente está baixo..."), sem notificação.
+- **RF65** Saída errada (6.1): durante a gravação, o gravador lê o som de cada saída e das sessões do programa do
+  softphone nela. Se o softphone estiver tocando numa saída diferente da gravada, o aviso diz isso e oferece
+  "Gravar de [saída]" (troca com um clique).
+- **RF66** Troca de dispositivo pelo analista (6.1): o aviso oferece "Trocar saída" ou "Trocar microfone" (menu com os
+  dispositivos, marcando "em uso" e "com som agora") e "Ajustes de áudio". A troca fecha a parte atual e continua
+  numa nova parte (como RF54), anota no CSV e espera 20 s antes de avisar de novo. Não muda a configuração salva.
+- **RF67** (6.1) Excluir na janela Gravações: seleção de uma ou várias (Ctrl), confirmação "Excluir N gravações?",
+  exclusão definitiva, nota "Áudio excluído pelo usuário em dd/mm/aaaa." no CSV, log.
 - **RF62** Janela Gravações: período Hoje ou 7 dias, resumo (quantidade, tempo total, quantas sem ticket),
   lista com Hora, Ticket, Duração e Início; "Sem ticket" em âmbar; arquivo excluído marcado. Ações: Ouvir
   (também duplo clique), Mostrar na pasta, Corrigir ticket, Abrir pasta. Mostra só as gravações do usuário atual.
@@ -133,7 +183,14 @@ Independe da linguagem. A implementação de referência está em `src/`.
 
 - **RF40** Assistente na primeira execução: boas-vindas, áudio (com barras de nível), softphone
   (com ligação de teste que descobre o programa pelo microfone ou pelo som), pasta e qualidade, resumo.
-- **RF41** Ajustes com 9 abas: Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, LGPD, Programa, Diagnóstico.
+- **RF49** (6.1) Ajustes durante a gravação: abrem normalmente, com o aviso "Gravação em andamento". Microfone,
+  saída e detecção valem a partir da próxima ligação (o detector novo é criado quando a gravação termina); o resto
+  vale na hora. Os atalhos seguem ativos; captura de atalho, ligação de teste e assistente ficam indisponíveis.
+  A detecção do fim continua funcionando com os Ajustes abertos.
+- **RF68** (6.1) Janelas secundárias (Ajustes, Gravações, assistente, pausa, diálogos) ficam acima da janela principal
+  (janela dona), inclusive com "Manter na frente". Com a principal escondida na bandeja, as perguntas aparecem
+  sozinhas, na frente dos outros programas.
+- **RF41** Ajustes com 9 abas: Disparos, Ticket, Pausa, Áudio, Softphone, Arquivos, LGPD, Programa, Diagnóstico.
   Salvar valida e aplica sem reiniciar.
 - **RF42** Perfis rápidos: Automático, Semiautomático (padrão), Manual; combinações diferentes
   aparecem como "personalizado".

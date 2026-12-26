@@ -22,6 +22,9 @@ class LeitorSinais(threading.Thread):
         self._ultima_reuniao = 0.0
         self.palavras_reuniao = ()
         self._acordar = threading.Event()
+        self._saidas = (0.0, None)      # (instante, som por saída) — só lido quando pedido
+        self._saidas_ate = 0.0
+        self.programas_alvo = ()
 
     def run(self):
         try:  # COM precisa ser iniciado em cada thread que usa as sessões de áudio
@@ -35,6 +38,8 @@ class LeitorSinais(threading.Thread):
                 som = sessoes.som_dos_programas()
                 with self._trava:
                     self._dados = (time.time(), apps, som)
+                if time.time() < self._saidas_ate:  # durante a gravação: em que saída está o som
+                    self._saidas = (time.time(), sessoes.som_por_saida(self.programas_alvo))
                 if time.time() - self._ultima_reuniao >= 2:  # janelas de reunião: a cada 2 s basta
                     self._ultima_reuniao = time.time()
                     self._reuniao = sistema.reuniao_aberta(sistema.titulos_janelas(), self.palavras_reuniao)
@@ -51,6 +56,15 @@ class LeitorSinais(threading.Thread):
     def reuniao(self):
         """Título da janela de reunião aberta (Meet, Teams, Zoom) ou None."""
         return self._reuniao
+
+    def pedir_saidas(self, segundos=5.0):
+        """Liga a leitura do som por saída por alguns segundos (renovado a cada segundo na gravação)."""
+        self._saidas_ate = time.time() + segundos
+
+    def saidas(self, idade_max=3.0):
+        """Última leitura do som por saída (lista) ou None se não houver uma recente."""
+        t, valor = self._saidas
+        return valor if time.time() - t <= idade_max else None
 
     def agora(self, espera=1.0):
         """Pede uma leitura nova e espera por ela (botão Detectar agora, ligação de teste)."""

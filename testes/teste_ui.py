@@ -19,8 +19,10 @@ from g55 import app as A, audio, config, sessoes  # noqa: E402
 
 print(f"importar módulos: {(time.perf_counter() - t0) * 1000:.0f} ms")
 
-audio.listar_microfones_e_saidas = lambda: (["Headset USB (Microfone)"], ["Headset USB (Fone)"],
+audio.listar_microfones_e_saidas = lambda: (["Headset USB (Microfone)"],
+                                            ["Headset USB (Fone)", "Alto-falantes (Realtek(R) Audio)"],
                                             "Headset USB (Microfone)", "Headset USB (Fone)")
+SAIDAS = []  # som por saída simulado (o softphone tocando em outra saída)
 
 
 class MonitorFalso:
@@ -34,6 +36,7 @@ class MonitorFalso:
 class GravadorFalso:
     def __init__(self, cfg):
         self.dispositivos = {}
+        self.picos = (0.4, 0.0)
         self.pre_seg = 0
         self.trocas = []
         self.t = 0
@@ -43,6 +46,16 @@ class GravadorFalso:
 
     def sem_dados(self, s):
         return []
+
+    def pico_recente(self, s=20):
+        return self.picos
+
+    def trocar(self, microfone=None, saida=None):
+        if saida:
+            self.dispositivos["saida"] = saida
+        if microfone:
+            self.dispositivos["microfone"] = microfone
+        return saida or microfone
 
     def reabrir(self):
         return "padrão"
@@ -109,6 +122,10 @@ def foto(nome, janela=None):
     x, y = w.winfo_rootx(), w.winfo_rooty()
     arq = os.path.join(SAIDA, f"{n[0]:02d}_{nome}.png")
     n[0] += 1
+    if os.name == "nt":
+        from PIL import ImageGrab
+        ImageGrab.grab((x, y, x + w.winfo_width(), y + w.winfo_height())).save(arq)
+        return
     subprocess.run(["import", "-window", "root", "-crop", f"{w.winfo_width()}x{w.winfo_height()}+{x}+{y}", arq],
                    check=True)
 
@@ -131,12 +148,64 @@ def roteiro():
     app.clip_ticket = ("12341", time.time() - 30)
     app.gravador.ultima_voz_analista = lambda: time.time()
     app.gravador.ultimo_som_saida = lambda: time.time() - 40
+    tamanhos = {"pronto": (app.root.winfo_width(), app.root.winfo_height())}
     medir("verificar gravação (1 s)", lambda: app._verificar_gravando(time.time()))
+    app._verificar_gravando(time.time() + 3.1)  # a situação precisa durar 3 s para aparecer
     for _ in range(6):
         app.root.update()
         time.sleep(0.1)
-    app.medidores["mic"]["value"], app.medidores["saida"]["value"] = 72, 4
     foto("principal_gravando_avisos")
+    # 6.1: o softphone tocando em outra saída -> "Gravar de ..."
+    from g55 import sinais as S
+    S.leitor().saidas = lambda *a: [{"nome": "Headset USB (Fone)", "pico": 0.0, "programa": 0.0},
+                                    {"nome": "Alto-falantes (Realtek(R) Audio)", "pico": 0.3, "programa": 0.2}]
+    app._verificar_gravando(time.time())
+    app.root.update()
+    print("antes de 3 s:", (app.diag_mostrado or ("",))[0])
+    app._verificar_gravando(time.time() + 3.1)
+    app.root.update()
+    foto("principal_outra_saida")
+    # 6.4: Ajustes > Diagnóstico com o erro e a sugestão
+    app.gravador.niveis = lambda: (0.4, 0.002)
+    app.abrir_configuracoes("diagnostico")
+    cd = app.janela_ajustes
+    cd.win.geometry("+380+10")
+    app.root.update()
+    foto("ajustes_diagnostico_erro", cd.win)
+    cd.cancelar()
+    tamanhos["erro"] = (app.root.winfo_width(), app.root.winfo_height())
+    app._trocar_dispositivo("saida", app.alerta_sugestao)
+    app.root.update()
+    foto("principal_saida_trocada")
+    print("trocou para:", app.gravador.dispositivos["saida"])
+    # 6.1: som do cliente baixo
+    S.leitor().saidas = lambda *a: []
+    app.alerta_pausa_ate = 0
+    app.gravador.ultimo_som_saida = lambda: time.time() - 2
+    app.gravador.picos = (0.4, 0.02)
+    app._verificar_gravando(time.time())
+    app._verificar_gravando(time.time() + 3.1)
+    app.root.update()
+    foto("principal_cliente_baixo")
+    tamanhos["instavel"] = (app.root.winfo_width(), app.root.winfo_height())
+    app.gravador.picos = (0.4, 0.3)
+    app._verificar_gravando(time.time())
+    app._verificar_gravando(time.time() + 3.1)
+    app.root.update()
+    foto("principal_normal")
+    tamanhos["normal"] = (app.root.winfo_width(), app.root.winfo_height())
+    print("tamanho da janela:", tamanhos)
+    # 6.1: Ajustes abertos durante a gravação
+    medir("abrir ajustes gravando", lambda: app.abrir_configuracoes("audio"))
+    cg = app.janela_ajustes
+    cg.win.geometry("+380+10")
+    foto("ajustes_gravando_audio", cg.win)
+    cg.ir_para("programa")
+    foto("ajustes_gravando_programa", cg.win)
+    cg.ir_para("softphone")
+    foto("ajustes_gravando_softphone", cg.win)
+    cg.salvar()
+    print("monitor pendente após salvar gravando:", app.monitor_pendente)
     app._usar_sugestao()
     app._lembrete(False)
     app.descartar_gravacao()
@@ -161,10 +230,20 @@ def roteiro():
     foto("painel_pausa", p)
     p.destroy()
     app.iniciar("manual")
+    app.ticket.set("12345")
+    app.clip_ticket = ("12341", time.time())
     app.parar()
-    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Número do ticket"][-1]
+    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Ticket da ligação"][-1]
     w.geometry("+380+10")
     foto("ticket_final", w)
+    for fim in list(app.finalizadores):
+        fim("")
+    app.clip_ticket = None
+    app.iniciar("manual")
+    app.parar()
+    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Ticket da ligação"][-1]
+    w.geometry("+380+10")
+    foto("ticket_final_vazio", w)
     for fim in list(app.finalizadores):
         fim("")
 
@@ -172,6 +251,51 @@ def roteiro():
     L = app.janela_lista
     L.win.geometry("+380+10")
     foto("gravacoes_hoje", L.win)
+    # seleção de duas e o diálogo de exclusão
+    filhos = L.lista.get_children()
+    L.lista.selection_set(filhos[:2])
+    L._botoes()
+    L.excluir()
+    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Excluir gravações"][-1]
+    w.geometry("+380+460")
+    foto("gravacoes_excluir", L.win)
+    foto("dialogo_excluir", w)
+    w.destroy()
+    # correção com o arquivo preso no player: o erro aparece no diálogo
+    from g55 import registro as R
+    original = R.corrigir_ticket
+    def preso(*a, **k):
+        raise PermissionError(32, "O arquivo já está sendo usado por outro processo")
+    R.corrigir_ticket = preso
+    L.lista.selection_set(filhos[1])
+    L._botoes()
+    L.corrigir()
+    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Corrigir ticket"][-1]
+    for filho in w.winfo_children()[0].winfo_children():
+        if isinstance(filho, A.ttk.Entry):
+            filho.delete(0, "end"); filho.insert(0, "123456")
+    botoes = [b for f in w.winfo_children()[0].winfo_children() for b in f.winfo_children()
+              if isinstance(b, A.ttk.Button) and b.cget("text") == "Salvar"]
+    botoes[0].invoke()
+    w.geometry("+380+460")
+    foto("corrigir_erro", w)
+    w.destroy()
+    R.corrigir_ticket = original
+    # correção de verdade: o arquivo é renomeado e a lista mostra o novo
+    L.lista.selection_set(filhos[1])
+    L._botoes()
+    L.corrigir()
+    w = [j for j in A.ui._janelas if j.winfo_exists() and j.title() == "Corrigir ticket"][-1]
+    for filho in w.winfo_children()[0].winfo_children():
+        if isinstance(filho, A.ttk.Entry):
+            filho.delete(0, "end"); filho.insert(0, "123456")
+    botoes = [b for f in w.winfo_children()[0].winfo_children() for b in f.winfo_children()
+              if isinstance(b, A.ttk.Button) and b.cget("text") == "Salvar"]
+    botoes[0].invoke()
+    app.root.update()
+    foto("gravacoes_corrigida", L.win)
+    print("após corrigir:", [L.lista.item(i)["values"][1] for i in L.lista.get_children()],
+          sorted(os.listdir(os.path.dirname(L.linhas[L.lista.selection()[0]]["_caminho"])))[:4])
     L.win.destroy()
 
     import shutil as _sh
@@ -230,14 +354,19 @@ def roteiro():
     app.root.destroy()
 
 
+erros = []
+
+
 def seguro():
     try:
         roteiro()
     except Exception:
         import traceback
         traceback.print_exc()
+        erros.append(1)
         app.root.destroy()
 
 
 app.root.after(300, seguro)
 app.root.mainloop()
+sys.exit(1 if erros else 0)

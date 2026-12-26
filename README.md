@@ -17,6 +17,14 @@ Ilustrações de referência (mockups reconstruídos a partir de `docs/INTERFACE
 |---|---|
 | ![Ajustes LGPD](capturas/18_ajustes_lgpd.png) | ![Tema escuro](capturas/28_principal_gravando_escuro.png) |
 
+## Instalar
+
+1. Baixe o `GravadorEstereo-7.0.0.msi` em [Releases](https://github.com/pisabino/gravador-estereo/releases).
+2. Dê dois cliques. A instalação é por usuário e não pede administrador.
+3. Siga o assistente na primeira abertura: headset, softphone, pasta e uma ligação de teste.
+
+O instalador não tem assinatura digital, então o Windows SmartScreen pode avisar "Editor desconhecido". O `SHA256SUMS.txt` da release permite conferir o arquivo. Ao desinstalar, as gravações, o registro e a configuração são mantidos.
+
 ## Problema
 
 Em atendimentos por telefone, o contexto da conversa se perde: o ticket registra só o que o analista digitou. Gravar manualmente cada ligação é trabalhoso, gera arquivos soltos e, sem separação de vozes, a gravação fica difícil de ouvir e de processar depois (por exemplo, por transcrição ou por IA).
@@ -28,10 +36,19 @@ Em atendimentos por telefone, o contexto da conversa se perde: o ticket registra
 - **Separação de vozes:** a captura do cliente (loopback WASAPI) e a do analista (microfone) vão para canais distintos. Um **filtro adaptativo no domínio da frequência (FDAF)** remove o vazamento da voz do cliente que o microfone capta quando o analista usa caixa de som.
 - **Registro em CSV** (`registro_gravacoes.csv`, abre direto no Excel) com ticket, data, horários, duração, forma de início, observações e **SHA-256** do arquivo.
 
+### Novidades da versão 7
+
+- **Instalador `.msi`** por usuário, gerado e testado num Windows limpo pelo GitHub Actions (instala, abre, desinstala e confere).
+- **Semáforo do áudio** na janela principal (normal, instável, erro) e botão "Resolver", que abre o diagnóstico ao vivo em Ajustes.
+- **Troca de saída ou microfone durante a ligação**, com sugestão da saída em que o softphone está tocando.
+- **Voz baixa:** limite de som revisto e ganho de até +20 dB, com teto para não aumentar o chiado.
+- **Janela Gravações:** excluir com confirmação, e correção de ticket que funciona mesmo depois de ouvir o arquivo.
+- **Confirmação do ticket ao parar**, com o número copiado como sugestão, e Ajustes disponíveis durante a gravação.
+
 ### Novidades da versão 6
 
 - **Recuperação:** a gravação é escrita em partes, com `fsync` a cada 3 s. Se o computador cair, o programa oferece recuperar a ligação interrompida.
-- **Qualidade de áudio:** pré-gravação opcional dos 5 s anteriores, filtro passa-alta, equilíbrio de volume pela fala (RMS, com limite de +12 dB) e aviso de canal mudo ou de headset trocado durante a ligação.
+- **Qualidade de áudio:** pré-gravação opcional dos 5 s anteriores, filtro passa-alta, equilíbrio de volume pela fala (RMS, com limite) e aviso de canal mudo ou de headset trocado durante a ligação.
 - **Ticket:** lembrete quando o campo fica vazio, sugestão do número copiado (de texto ou de link do sistema de tickets) e **correção de ticket** depois da gravação, que renomeia o arquivo, ajusta as tags ID3 e atualiza o registro.
 - **Janela Gravações:** lista do dia ou dos últimos 7 dias, com ouvir, mostrar na pasta e corrigir ticket.
 - **Pausa por reunião** (pelo título da janela) e **juntar retorno**, por escolha do analista, quando o cliente liga de volta em até 1 minuto.
@@ -57,11 +74,12 @@ O prazo de guarda é configurável. O padrão segue o art. 19 do Decreto 13.135/
 - `python testes/teste_logica.py src` cobre sensibilidade da detecção e leitura/gravação das configurações. Roda em qualquer sistema.
 - `python testes/teste_melhorias.py src` cobre recuperação, registro, hash, correção de ticket, prazo de guarda, volume, reuniões e ticket copiado.
 - `python testes/teste_ui.py src saida [claro|escuro]` abre todas as telas com áudio simulado, mede tempos e gera capturas (Linux precisa de Xvfb e Tkinter).
+- `src/testar_instalador.bat` instala o MSI, confere, abre o programa, desinstala e confere de novo.
 - Cenários de aceite para Windows real em `docs/TESTES.md`.
 
 ## Teste em Windows
 
-Os testes automatizados rodam em Linux (lógica, registro, recuperação, prazo de guarda). O aplicativo foi testado pelo autor em Windows 11, em um notebook de referência e em um ambiente Windows isolado. Os itens que ainda dependem de validação em hardware modesto estão em `docs/DECISOES.md`, seção 3.
+O workflow `.github/workflows/instalador.yml` roda todos os testes num Windows limpo, com áudio simulado, e testa o instalador. A base desta versão foi usada pelo autor em Windows 11, em ligações reais. Os itens que ainda dependem de validação específica estão em `docs/DECISOES.md`, seção 3.
 
 ## Decisões e limitações
 
@@ -77,16 +95,16 @@ Transcrição local com Whisper, motivo e resultado do atendimento no CSV, cript
 
 ```
 src/g55/      módulos do aplicativo (áudio, detecção, registro, recuperação, interface, configuração)
-src/          ponto de entrada, build do executável, requirements
+src/          ponto de entrada, build do executável e do instalador, requirements
 docs/         especificação, arquitetura, detecção, áudio, registro e LGPD, configuração, interface, testes, decisões
 testes/       testes de lógica, de melhorias e de interface com áudio simulado
-capturas/     telas de referência (mockups com dados fictícios)
+capturas/     telas de referência, com dados fictícios
 AGENTS.md     guia para agentes de IA e desenvolvedores
 ```
 
-## Executar
+## Executar pelo código
 
-Instalação das dependências: `pip install -r src/requirements.txt` (Python 3.12 ou 3.13, Windows). Para gerar o executável, rode `src/gerar_executavel.bat`. O uso, para quem grava, está em `src/LEIA-ME.md`.
+Instalação das dependências: `pip install -r src/requirements.txt` (Python 3.12 ou 3.13, Windows). Para gerar o executável, rode `src/gerar_executavel.bat`; para o instalador, `src/gerar_instalador.bat` (precisa do WiX). O uso, para quem grava, está em `src/LEIA-ME.md`.
 
 ## Licença
 

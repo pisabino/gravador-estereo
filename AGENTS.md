@@ -1,11 +1,11 @@
-# AGENTS.md · Gravador Estéreo 6.0
+# AGENTS.md · Gravador Estéreo 7.0.0
 
 Instruções para um agente de IA que vai reproduzir, manter ou portar este projeto.
 Leia este arquivo inteiro antes de mexer no código.
 
 ## 1. O que é
 
-Programa de bandeja para Windows 10/11 que grava cada ligação do softphone softphone
+Programa de bandeja para Windows 10/11 que grava cada ligação do softphone
 (extensão do Chrome, site ou aplicativo) num único MP3 estéreo:
 
 - canal esquerdo = microfone (analista);
@@ -66,7 +66,12 @@ As gravações passam por um prazo de guarda (LGPD), com exclusão confirmada ou
 - Teste de interface com áudio simulado: `python testes/teste_ui.py src pasta_capturas [claro|escuro]`
 - Verificação estática: `python -m pyflakes src/g55` deve sair limpo.
 - Build: `src/gerar_executavel.bat` num Windows. Gera `dist/GravadorEstereo.exe`.
-- Antes de entregar: rodar os quatro itens acima, comparar as telas geradas com os mockups de `capturas/` e atualizar
+- Instalador: `src/gerar_instalador.bat` (Windows + WiX 4+ ou 3) gera `dist/GravadorEstereo-X.Y.Z.msi`, por usuário e sem
+  administrador. `src/testar_instalador.bat` instala, confere, desinstala e confere. No Linux, `wixl` (msitools) gera um MSI
+  de teste e `python src/instalador/verificar_msi.py a.msi b.msi` confere regras ICE38/ICE64 e a atualização. O
+  `UpgradeCode` em `src/instalador/GravadorEstereo.wxs` nunca muda.
+- CI: `.github/workflows/instalador.yml` roda os testes, gera as capturas e o MSI e testa a instalação num Windows limpo.
+- Antes de entregar: rodar os quatro itens acima, comparar as capturas com `capturas/` e atualizar
   `VERSAO`, o `src/LEIA-ME.md` (seção "O que mudou") e o `config.ini.exemplo`.
 
 ## 5. Ao portar para outra pilha
@@ -92,4 +97,4 @@ para que configurações e registros existentes continuem valendo.
 | `docs/DECISOES.md` | Histórico, decisões, limitações e próximos passos |
 | `design-tokens.json` | Cores, fontes, raios e tamanhos de janela |
 | `config.ini.exemplo` | Configuração comentada |
-| `capturas/` | Mockups de referência da 6.0 (HTML em `docs/mockups/telas.html`, dados fictícios) |
+| `capturas/` | Telas de referência da 7.0 (claro e escuro), geradas no Windows com dados fictícios |

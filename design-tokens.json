@@ -1,5 +1,5 @@
 {
-  "observacao": "Gerado de src/g55/ui.py (Gravador Estéreo 6.0.1). Pixels lógicos a 96 dpi; multiplique pela escala do monitor.",
+  "observacao": "Gerado de src/g55/ui.py (Gravador Estéreo 7.0). Pixels lógicos a 96 dpi; multiplique pela escala do monitor.",
   "fonte": {
     "windows": "Segoe UI (títulos e botões em Segoe UI Semibold, cronômetro em Segoe UI Light)",
     "outros": "DejaVu Sans",
@@ -177,7 +177,7 @@
     ]
   },
   "janelas": {
-    "principal": "largura fixa de 316 px de conteúdo + margens; altura acompanha o conteúdo",
+    "principal": "6.4: 316 px de conteúdo + margens; altura conforme o conteúdo; semáforo de três luzes",
     "ajustes": [
       680,
       "altura da maior aba"
@@ -192,11 +192,25 @@
     ],
     "gravacoes": [
       560,
-      430
+      460
     ],
     "corrigir_ticket": [
-      340,
-      170
+      360,
+      200
+    ],
+    "ticket_da_ligacao": [
+      400,
+      "180 (200 com copiado)"
+    ],
+    "excluir_gravacoes": [
+      380,
+      190
     ]
+  },
+  "diagnostico": {
+    "normal": "cores do estado 'pronto'",
+    "instavel": "cores do estado 'salvando'",
+    "erro": "cores do estado 'gravando'",
+    "atraso_s": 3
   }
 }

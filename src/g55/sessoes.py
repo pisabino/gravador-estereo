@@ -3,6 +3,7 @@
 Não grava nada: só lê o medidor de volume que o Windows mantém para cada
 programa, em todas as saídas de áudio ativas.
 """
+import os
 import sys
 
 from .sistema import log
@@ -73,4 +74,52 @@ def som_dos_programas():
         if not _falhou:
             log.exception("Não foi possível ler o som dos programas; usando só o microfone.")
         _falhou = True
+        return None
+
+
+def som_por_saida(programas=None):
+    """Som em cada saída de áudio ativa: [{"nome", "pico", "programa"}], onde "pico" é o volume do
+    dispositivo agora e "programa" o maior volume das sessões dos `programas` (ex.: ["chrome.exe"]) nele.
+    Serve para dizer em que saída o softphone está tocando. None se não der para ler."""
+    if not sys.platform.startswith("win"):
+        return None
+    alvo = {p.lower() for p in (programas or [])}
+    try:
+        import comtypes
+        from pycaw.api.audiopolicy import IAudioSessionControl2, IAudioSessionManager2
+        from pycaw.api.endpointvolume import IAudioMeterInformation
+        from pycaw.api.mmdeviceapi import IMMDeviceEnumerator
+        from pycaw.constants import CLSID_MMDeviceEnumerator
+        from pycaw.utils import AudioUtilities
+
+        enum = comtypes.CoCreateInstance(CLSID_MMDeviceEnumerator, IMMDeviceEnumerator,
+                                         comtypes.CLSCTX_INPROC_SERVER)
+        colecao = enum.EnumAudioEndpoints(0, 1)  # saídas ativas
+        saida = []
+        for i in range(colecao.GetCount()):
+            try:
+                dev = colecao.Item(i)
+                nome = AudioUtilities.CreateDevice(dev).FriendlyName or ""
+                medidor = dev.Activate(IAudioMeterInformation._iid_, comtypes.CLSCTX_ALL, None)
+                pico = float(medidor.QueryInterface(IAudioMeterInformation).GetPeakValue())
+                prog = 0.0
+                mgr = dev.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None)
+                sessoes = mgr.QueryInterface(IAudioSessionManager2).GetSessionEnumerator()
+                for j in range(sessoes.GetCount()):
+                    ctl = sessoes.GetSession(j)
+                    if ctl is None:
+                        continue
+                    pid = ctl.QueryInterface(IAudioSessionControl2).GetProcessId()
+                    if not pid or pid == os.getpid() or (alvo and _nome_pid(pid) not in alvo):
+                        continue
+                    try:
+                        prog = max(prog, float(ctl.QueryInterface(IAudioMeterInformation).GetPeakValue()))
+                    except Exception:
+                        pass
+                saida.append({"nome": nome, "pico": pico, "programa": prog})
+            except Exception:
+                continue
+        return saida
+    except Exception:
+        log.exception("Não foi possível ler o som por saída de áudio.")
         return None

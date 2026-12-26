@@ -56,3 +56,4 @@ for k in ("sensibilidade", "iniciar_pelo_microfone", "descartar_sem_voz", "aviso
           "ticket_espera_min", "pausa_atalho_min", "sons", "notificacoes", "tema"):
     confere(f"config {k}", d[k], c[k])
 print("TUDO OK" if ok else "HÁ FALHAS")
+sys.exit(0 if ok else 1)

@@ -1,7 +1,7 @@
 # Interface
 
 Implementação: `src/g55/ui.py` (tema, formas e estilos), `app.py`, `configuracoes.py`, `assistente.py`, `historico.py`.
-Cores e medidas: `../design-tokens.json`. Mockups de referência: `../capturas/` (HTML em `mockups/telas.html`, dados fictícios).
+Cores e medidas: `../design-tokens.json`. Telas de referência: `../capturas/` (prefixos `claro_` e `escuro_`).
 
 ## 1. Princípios
 
@@ -47,6 +47,7 @@ Medidas no ambiente de teste (6.0): janela principal cerca de 90 ms; Ajustes cer
 | Abas | `TNotebook.Tab` | Pílula; aba ativa com contorno |
 | Grupo | `ui.grupo` → `Grupo.TFrame` | Título discreto acima e contorno arredondado (raio 12) |
 | Cartão de estado | `Est{estado}.TFrame` | Raio 16, fundo e borda da cor do estado |
+| Botões no cartão | `CartaoPrim.TButton`, `Cartao.TButton` | Pequenos, em seminegrito; cantos desenhados sobre a cor do cartão "gravando" |
 | Medidor | `Medidor.Horizontal.TProgressbar` | Barra de 6 px, trilho branco e preenchimento na cor do ponto "gravando" |
 | Nível (assistente) | `Nivel.Horizontal.TProgressbar` | Barra de 8 px em cinza |
 | Lista | `Treeview`, `Treeview.Heading` | Sem bordas pesadas, cabeçalho em cinza suave |
@@ -66,14 +67,27 @@ Texto de botão ≥ 4,5:1, contorno do botão ≥ 2,9:1 sobre o fundo, texto des
 
 No tema escuro, os mesmos estados em tons fechados (ver tokens).
 
-## 5. Janela principal
+## 5. Janela principal (6.4: semáforo e altura conforme o conteúdo, ver RF71; abaixo, o histórico 6.2/6.3)
+
+Semáforo: `Luzoff`, `Luznormal`, `Luzinstavel`, `Luzerro` `.TLabel` (um "●" em fonte base + 7 nas cores do ponto de
+pronto, salvando e gravando), dica `ui.DicaFlutuante` (estilo `Dica.TLabel`), botão "Resolver" (`AcaoPrim.TButton`).
+Ícone da bandeja: `ui.imagem_bandeja(estado, alerta)`.
+
+Todo conteúdo que aparece e some tem espaço reservado (`App._caixa`, quadros com `pack_propagate(False)`),
+então a janela tem o mesmo tamanho em todos os estados. Painel de diagnóstico entre o cartão e o Ticket:
+indicadores em pílula (`Chipoff`, `Chipnormal`, `Chipinstavel`, `Chiperro` `.TLabel`, cores dos estados pronto,
+salvando e gravando), medidores (`Medidor.Horizontal.TProgressbar`, barra verde sobre fundo neutro), mensagem
+(`Diag{nivel}.TLabel`, até 3 linhas) e ações (`AcaoPrim.TButton`, `Acao.TButton`).
+
+Versão anterior (6.1), para referência:
 
 Largura fixa (316 px de conteúdo + margens de 16); a altura acompanha o conteúdo. De cima para baixo:
 
 1. **Cartão de estado:** ponto + estado à esquerda; origem e hora à direita ("Automático · 12:09");
    cronômetro grande; status (dispositivos, pausa, avisos). Durante a gravação, também:
    - medidores "Você" e "Cliente";
-   - aviso em vermelho negrito (canal mudo, headset trocado);
+   - aviso em vermelho negrito (canal mudo, saída errada, headset trocado) ou âmbar (som baixo), com as ações
+     "Gravar de [saída]" ou "Trocar saída"/"Trocar microfone" e "Ajustes de áudio";
    - botão "Juntar com a ligação das HH:MM" (marcado: "Será juntada à das HH:MM · desfazer", em grafite).
 2. **Ticket:** rótulo, campo grande; abaixo, lembrete âmbar e "Usar o ticket copiado: N", quando houver.
 3. Botão grande: "Iniciar gravação" (grafite) ou "Parar gravação" (vermelho).
@@ -84,7 +98,7 @@ Largura fixa (316 px de conteúdo + margens de 16); a altura acompanha o conteú
 
 ## 6. Ajustes (680 × altura da maior aba)
 
-Abas: Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, LGPD, Programa, Diagnóstico. Rodapé fixo:
+Abas: Disparos, Ticket, Pausa, Áudio, Softphone, Arquivos, LGPD, Programa, Diagnóstico. Rodapé fixo:
 "Assistente passo a passo", "Cancelar", "Salvar". Esc fecha (ou só cancela a captura de atalho).
 
 | Aba | Conteúdo |
@@ -93,7 +107,7 @@ Abas: Disparos, Ticket, Pausa, Áudio, softphone, Arquivos, LGPD, Programa, Diag
 | Ticket | Quando perguntar, se ninguém responder, lembrar depois de 1 min, sugerir ticket copiado; texto sobre o arquivo e o CSV |
 | Pausa | Duração da pausa pelo atalho; Reuniões (pausar sozinho, outras palavras); Avisos (bipe, notificações) |
 | Áudio | Microfone e saída com nível ao vivo; remover vazamento, equilibrar volume, avisar canal mudo |
-| softphone | Onde o softphone roda e ligação de teste |
+| Softphone | Onde o softphone roda e ligação de teste |
 | Arquivos | Pasta e qualidade do MP3 |
 | LGPD | Ver `REGISTRO_E_LGPD.md` |
 | Programa | Tema, manter na frente, iniciar com o Windows, atalhos com captura de teclas |
@@ -114,17 +128,20 @@ Combinação inválida.
 
 | Janela | Tamanho | Conteúdo |
 |---|---|---|
-| Assistente | 560 × 520 | "Passo N de 5" e barra de passos; Boas-vindas, Áudio, softphone, Gravações, Resumo; Voltar e Avançar/Concluir |
+| Assistente | 560 × 520 | "Passo N de 5" e barra de passos; Boas-vindas, Áudio, Softphone, Gravações, Resumo; Voltar e Avançar/Concluir |
 | Pausar gravação automática | 420 × 250 | Motivo (segmentos), tempo (15 min a Até retomar), hora de volta, Cancelar e Pausar |
-| Gravações | 560 × 430 | Ver `REGISTRO_E_LGPD.md` |
+| Gravações | 560 × 460 | Ver `REGISTRO_E_LGPD.md` |
 | Corrigir ticket | 340 × 170 | Campo, Cancelar e Salvar |
-| Número do ticket (fim) | 360 × 190 | "Ligação das HH:MM encerrada", campo, "Salvar sem ticket" e "Salvar" |
+| Ticket da ligação (fim) | 400 × 180 (200 com copiado) | "Ligação das HH:MM encerrada (mm:ss)", campo preenchido + "Salvar", "Usar o copiado: N", "Deixar sem ticket" |
+| Excluir gravações | 380 × 190 | Contagem, aviso de exclusão definitiva, Cancelar e Excluir (vermelho) |
 | Gravação em andamento | 380 × 170 | Ao pausar com gravação automática: Descartar ou Continuar gravando |
 | Gravação não salva | 400 × 200 | "Recuperar gravação?", data, hora e duração; Depois, Descartar, Recuperar |
 | Prazo de guarda (LGPD) | 420 × 210 | Contagem, tamanho, data mais antiga; Lembrar amanhã, Excluir agora |
 
-Janelas secundárias: centralizadas sobre a principal, sem redimensionar, na frente (exceto Gravações),
-todas registradas para trocar de tema juntas.
+Janelas secundárias (6.1): centralizadas sobre a principal, sem redimensionar, com a principal como janela dona
+(ficam sempre acima dela) quando ela está visível; na frente dos outros programas quando a principal está em
+"Manter na frente". Perguntas (ticket, recuperação, LGPD, gravação em andamento) ficam sempre na frente.
+Todas registradas para trocar de tema juntas.
 
 ## 8. Textos
 

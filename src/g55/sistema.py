@@ -74,7 +74,7 @@ def apps_usando_microfone():
 
 def _proprio_programa():
     """Nomes que identificam o próprio gravador (ele também usa o microfone)."""
-    nomes = {"python", "gravador_estereo"}
+    nomes = {"python", "gravadorestereo"}
     if getattr(sys, "frozen", False):
         nomes.add(os.path.basename(sys.executable).lower())
     return nomes
@@ -364,6 +364,23 @@ def definir_inicio_windows(ativo):
                 winreg.DeleteValue(k, NOME_RUN)
             except OSError:
                 pass
+
+
+def sincronizar_inicio_windows():
+    """Se o início com o Windows está ligado mas aponta para outro executável (ex.: o .exe solto antes de
+    usar o instalador, ou uma pasta antiga), passa a apontar para este. Não liga nem desliga nada."""
+    if not sys.platform.startswith("win") or not getattr(sys, "frozen", False):
+        return
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CHAVE_RUN, 0,
+                            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as k:
+            atual, _tipo = winreg.QueryValueEx(k, NOME_RUN)
+            if atual != comando_inicializacao():
+                winreg.SetValueEx(k, NOME_RUN, 0, winreg.REG_SZ, comando_inicializacao())
+                log.info("Início com o Windows atualizado para %s", sys.executable)
+    except OSError:
+        pass
 
 
 

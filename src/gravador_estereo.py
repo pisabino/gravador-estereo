@@ -1,4 +1,4 @@
-"""Gravador de ligações softphone (Windows).
+"""Gravador de ligações (Windows).
 
 Grava cada ligação num único MP3 estéreo: esquerda = analista (microfone),
 direita = cliente (saída de áudio). Pede o número do ticket e registra em

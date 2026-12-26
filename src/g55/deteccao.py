@@ -254,7 +254,7 @@ class MonitorLigacao:
 
 
 # programas que tocam o som de todos os outros ou do sistema: nunca são "o softphone"
-IGNORAR_SOM = {"fxsound.exe", "audiodg.exe", "explorer.exe", "gravador_estereo.exe",
+IGNORAR_SOM = {"fxsound.exe", "audiodg.exe", "explorer.exe", "gravadorestereo.exe",
                "python.exe", "pythonw.exe", "systemsettings.exe"}
 NAVEGADORES = ("chrome.exe", "msedge.exe", "firefox.exe")
 

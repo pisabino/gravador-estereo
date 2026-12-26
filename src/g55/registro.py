@@ -142,6 +142,15 @@ def segundos(duracao):
 
 
 # ------------------------------------------------------------------ correção de ticket
+def motivo_erro(e):
+    """Erro de arquivo em palavras simples (o mais comum: o MP3 aberto no player)."""
+    if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32, 33):
+        return "o arquivo está aberto em outro programa (por exemplo, no player). Feche e tente de novo."
+    if isinstance(e, FileNotFoundError):
+        return "o arquivo não está mais na pasta."
+    return str(e)
+
+
 def corrigir_ticket(cfg, caminho, novo_ticket):
     """Troca o ticket de uma gravação já salva: renomeia o MP3, ajusta as etiquetas do arquivo e
     a linha do CSV (com o ticket antigo nas observações). Retorna o caminho novo."""
@@ -225,8 +234,9 @@ def vencidas(cfg, dias=None, hoje=None):
     return saida
 
 
-def excluir(cfg, lista, dias=None):
-    """Exclui de vez (sem passar pela Lixeira) e anota no CSV. Retorna (excluidas, bytes, erros)."""
+def excluir(cfg, lista, dias=None, nota=None):
+    """Exclui de vez (sem passar pela Lixeira) e anota no CSV. Retorna (excluidas, bytes, erros).
+    `lista`: (caminho, data, tamanho). `nota`: texto da anotação (padrão: prazo de guarda)."""
     dias = dias or cfg.get("retencao_dias", 90)
     hoje = datetime.date.today()
     feitas, total, erros, rels = 0, 0, [], []
@@ -237,9 +247,9 @@ def excluir(cfg, lista, dias=None):
             total += tamanho
             rels.append(os.path.normcase(relativo(cfg, caminho)))
         except OSError as e:
-            erros.append(f"{os.path.basename(caminho)}: {e}")
+            erros.append(f"{os.path.basename(caminho)}: {motivo_erro(e)}")
     if rels:
-        nota = f"Áudio excluído em {hoje:%d/%m/%Y} (prazo de guarda de {dias} dias)."
+        nota = nota or f"Áudio excluído em {hoje:%d/%m/%Y} (prazo de guarda de {dias} dias)."
         with _TRAVA:
             linhas = ler(cfg)
             for l in linhas:

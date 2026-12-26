@@ -1,4 +1,4 @@
-# Gravador Estéreo 6.0 · pacote de reprodução
+# Gravador Estéreo 7.0.0 · pacote de reprodução
 
 Pasta para entregar o projeto a outra plataforma de agentes de IA (ou a outro desenvolvedor).
 
@@ -9,9 +9,14 @@ Pasta para entregar o projeto a outra plataforma de agentes de IA (ou a outro de
 | `docs/` | Especificação, arquitetura, detecção, áudio, registro e LGPD, configuração, interface, testes, decisões |
 | `design-tokens.json` | Cores, fontes, raios e tamanhos (gerado de `src/g55/ui.py`) |
 | `config.ini.exemplo` | Todas as chaves, comentadas |
-| `src/` | Código-fonte da 6.0 (Python), `gerar_executavel.bat` e o LEIA-ME de uso |
+| `src/` | Código-fonte (Python), `gerar_executavel.bat`, `gerar_instalador.bat` e o LEIA-ME de uso |
 | `testes/` | Teste de lógica, teste das melhorias da 6.0 e teste de interface com áudio simulado |
-| `capturas/` | Mockups de referência (claro e escuro), com dados fictícios |
+| `capturas/` | Telas de referência nos temas claro e escuro, com dados fictícios |
+
+Na 6.1 (uso real): "Ouvir" por cópia e correção de ticket com erro visível, excluir gravações, Ajustes durante a
+gravação, aviso de som mudo ou baixo com troca de dispositivo na hora, limite de som da saída e volume para voz
+baixa, janelas sempre acima da principal e confirmação do ticket ao parar (com o número copiado). Detalhes em
+`src/LEIA-ME.md` e nos requisitos marcados "(6.1)" em `docs/ESPECIFICACAO.md`.
 
 Diferenças para o pacote da 4.1:
 

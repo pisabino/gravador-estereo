@@ -145,6 +145,9 @@ class Base:
             self._msg(self.lbl_teste, f"Programa escolhido: {', '.join(apps)}. Faça uma ligação de teste para "
                       "confirmar." if apps else "Faça uma ligação de teste para o gravador descobrir o programa, "
                       "ou escolha o arquivo do programa.")
+        if getattr(self, "gravando", False):
+            self.btn_teste.state(["disabled"])
+            self._msg(self.lbl_teste, "A ligação de teste fica disponível quando a gravação terminar.")
         elif modo == "detectar":
             self._msg(self.lbl_teste, "Clique em Fazer ligação de teste. Depois atenda ou faça uma ligação curta "
                                       "no softphone e desligue.")
@@ -276,7 +279,7 @@ class Base:
 class Assistente(Base):
     """Janela em passos. Ao concluir chama ao_concluir(novo_cfg, iniciar_com_windows)."""
 
-    PASSOS = ("Boas-vindas", "Headset", "softphone", "Gravações", "Resumo")
+    PASSOS = ("Boas-vindas", "Headset", "Softphone", "Gravações", "Resumo")
 
     def __init__(self, master, cfg, ao_concluir, ao_fechar=None):
         self.ao_concluir = ao_concluir

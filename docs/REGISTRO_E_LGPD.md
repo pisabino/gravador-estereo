@@ -44,13 +44,18 @@ Regras de escrita:
 3. Ajusta as tags ID3 (título, artista e comentário).
 4. Atualiza Ticket, Arquivo e SHA-256 com a nota "Ticket corrigido em dd/mm/aaaa hh:mm (antes: X)."
 
-## 4. Janela Gravações (`historico.JanelaGravacoes`, 560 × 430)
+## 4. Janela Gravações (`historico.JanelaGravacoes`, 560 × 460)
 
 - Período em segmentos: Hoje (1 dia) e 7 dias. Botão Abrir pasta.
 - Resumo: "N gravações · M min · K sem ticket".
 - Lista (Treeview) com Hora, Ticket, Duração e Início; mais recente primeiro; só as do usuário atual
   (coluna Usuário vazia também aparece). "Sem ticket" em âmbar; arquivo que não existe mais em cinza.
-- Ações: Ouvir (duplo clique também), Mostrar na pasta, Corrigir ticket (diálogo 340 × 170).
+- Ações: Ouvir (duplo clique também), Mostrar na pasta, Excluir, Corrigir ticket (diálogo 360 × 200).
+- Seleção múltipla com Ctrl: Ouvir, Mostrar e Corrigir pedem uma; Excluir aceita várias ("Excluir (2)").
+- Ouvir abre uma cópia em `%TEMP%\GravadorEstereo_ouvir` (apagada quando a janela abre de novo e o player já a soltou),
+  para o player não prender o original. Se mesmo assim o arquivo estiver preso, o erro aparece no diálogo
+  ("o arquivo está aberto em outro programa (por exemplo, no player). Feche e tente de novo.").
+- Excluir: confirmação, `registro.excluir(..., nota="Áudio excluído pelo usuário em dd/mm/aaaa.")`, log.
 - Depois da correção, a lista recarrega e o app atualiza o "último arquivo" do rodapé.
 
 ## 5. Prazo de guarda

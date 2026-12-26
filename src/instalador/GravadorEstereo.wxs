@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instalador do Gravador Estéreo (MSI, por usuário, sem pedir administrador).
+
+  Sintaxe do WiX 3. O gerar_instalador.bat gera o MSI com o WiX 4 ou mais novo (converte esta fonte antes)
+  ou com o WiX 3. Variáveis passadas na linha de comando:
+    Versao  = versão com três partes (ex.: 6.4.0)
+    Origem  = pasta com GravadorEstereo.exe
+    Raiz    = pasta do projeto (icone.ico e LEIA-ME.md)
+  Caminhos com "/" funcionam no Windows e no wixl (msitools), usado para testar no Linux.
+
+  O UpgradeCode NUNCA muda: é ele que faz a versão nova substituir a anterior.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Gravador Estéreo" Language="1046" Codepage="1252" Version="$(var.Versao)"
+           Manufacturer="Pedro Sabino" UpgradeCode="0C2D5B1E-93A7-4F60-8E1B-7A64D2F9C358">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             SummaryCodepage="1252" Description="Gravador Estéreo $(var.Versao)"
+             Comments="Grava as ligações do softphone em MP3 estéreo, com o ticket." Manufacturer="Pedro Sabino" />
+
+    <MajorUpgrade DowngradeErrorMessage="Já existe uma versão mais nova do Gravador Estéreo instalada." />
+    <Media Id="1" Cabinet="gravador.cab" EmbedCab="yes" />
+
+    <Icon Id="icone.ico" SourceFile="$(var.Raiz)/icone.ico" />
+    <Property Id="ARPPRODUCTICON" Value="icone.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPCOMMENTS" Value="Grava as ligações do softphone. Gravações e configuração ficam ao desinstalar." />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramasDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="GravadorEstereo" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <!-- Programa. Na pasta do usuário, a chave de controle é um valor no registro (regra ICE38). -->
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="Programa" Guid="5B8E1F47-2C6D-4A93-B0F5-91D37E6AC204">
+        <File Id="Exe" Name="GravadorEstereo.exe" Source="$(var.Origem)/GravadorEstereo.exe" />
+        <File Id="LeiaMe" Name="LEIA-ME.md" Source="$(var.Raiz)/LEIA-ME.md" />
+        <RegistryValue Root="HKCU" Key="Software\GravadorEstereo" Name="Pasta" Type="string"
+                       Value="[INSTALLDIR]" KeyPath="yes" />
+        <RemoveFolder Id="RemoverPasta" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- "Programs" é compartilhada com outros programas: só sai se ficar vazia (regra ICE64). -->
+    <DirectoryRef Id="ProgramasDir">
+      <Component Id="PastaProgramas" Guid="A6D40C93-7E15-4B28-9C3A-F582B16E70D9">
+        <RemoveFolder Id="RemoverProgramas" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\GravadorEstereo" Name="PastaProgramas" Type="integer"
+                       Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="AtalhoMenu" Guid="E7193A5C-08BD-4D6F-A241-6CF05B9D83E1">
+        <Shortcut Id="AtalhoMenuIniciar" Name="Gravador Estéreo" Description="Grava as ligações do softphone"
+                  Target="[INSTALLDIR]GravadorEstereo.exe" WorkingDirectory="INSTALLDIR" Icon="icone.ico" />
+        <RegistryValue Root="HKCU" Key="Software\GravadorEstereo" Name="AtalhoMenu" Type="integer"
+                       Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="AtalhoAreaTrabalho" Guid="3F62C8D0-B51E-4794-8D07-2EA96B4F1C5A">
+        <Shortcut Id="AtalhoDesktop" Name="Gravador Estéreo" Description="Grava as ligações do softphone"
+                  Target="[INSTALLDIR]GravadorEstereo.exe" WorkingDirectory="INSTALLDIR" Icon="icone.ico" />
+        <RegistryValue Root="HKCU" Key="Software\GravadorEstereo" Name="AtalhoDesktop" Type="integer"
+                       Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Completo" Title="Gravador Estéreo" Level="1">
+      <ComponentRef Id="Programa" />
+      <ComponentRef Id="PastaProgramas" />
+      <ComponentRef Id="AtalhoMenu" />
+      <ComponentRef Id="AtalhoAreaTrabalho" />
+    </Feature>
+  </Product>
+</Wix>

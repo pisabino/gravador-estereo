@@ -4,8 +4,8 @@ Copie o bloco abaixo como primeira mensagem para o agente, junto com esta pasta 
 
 ---
 
-Você vai reproduzir (ou manter) o **Gravador Estéreo 6.0**, um programa de bandeja para Windows que grava
-cada ligação do softphone softphone num único MP3 estéreo (esquerda: microfone do analista; direita: saída de
+Você vai reproduzir (ou manter) o **Gravador Estéreo 7.0.0**, um programa de bandeja para Windows que grava
+cada ligação do softphone num único MP3 estéreo (esquerda: microfone do analista; direita: saída de
 áudio do cliente, por loopback) e registra o número do ticket num CSV com SHA-256. As gravações têm prazo
 de guarda configurável (LGPD).
 
@@ -28,7 +28,7 @@ Entrega:
 
 - Rode `testes/teste_logica.py`, `testes/teste_melhorias.py` e `testes/teste_ui.py` (ou equivalentes).
 - Mostre as capturas das telas lado a lado com as de referência, nos dois temas, e os tempos medidos.
-- Liste quais cenários de `docs/TESTES.md` (A1 a A30) foram verificados e quais dependem de um Windows real.
+- Liste quais cenários de `docs/TESTES.md` (A1 a A46) foram verificados e quais dependem de um Windows real.
 - Atualize a versão e a seção "O que mudou" do `src/LEIA-ME.md`.
 
 Se algo na especificação estiver ambíguo, pergunte antes de decidir. Não invente integrações com o

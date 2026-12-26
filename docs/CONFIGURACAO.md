@@ -15,8 +15,8 @@ Modelo comentado: `../config.ini.exemplo`.
 | limpar_vazamento | bool | sim | Áudio |
 | normalizar_volume | bool | sim | Áudio |
 | alerta_canal_mudo | bool | sim | Áudio |
-| modo_softphone | detectar, chrome, edge, firefox, app, manual | detectar | softphone |
-| apps_ligacao | lista de .exe separada por vírgula | vazio | softphone (ligação de teste) |
+| modo_softphone | detectar, chrome, edge, firefox, app, manual | detectar | Softphone |
+| apps_ligacao | lista de .exe separada por vírgula | vazio | Softphone (ligação de teste) |
 | segura_microfone | sim, nao, vazio (descobrir) | vazio | Diagnóstico (esquecer) |
 | inicio_automatico | bool | sim | Janela principal e Disparos |
 | sensibilidade | alta, normal, baixa | normal | Disparos |
@@ -36,6 +36,7 @@ Modelo comentado: `../config.ini.exemplo`.
 | perguntar_ticket_final | bool | sim | Ticket |
 | ticket_espera_min | inteiro ≥ 0 (0 espera sempre) | 3 | Ticket |
 | lembrar_ticket | bool | sim | Ticket |
+| confirmar_ticket_fim | bool | sim | Ticket ("Confirmar ao parar, mesmo com o ticket já preenchido") |
 | sugerir_ticket_copiado | bool | sim | Ticket |
 | pausa_atalho_min | inteiro ≥ 0 (0 até retomar) | 0 | Pausa |
 | sons | bool | sim | Pausa |

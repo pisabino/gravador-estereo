@@ -13,7 +13,7 @@ O retorno é `"iniciar"`, `"parar"` ou `None`.
 | `ultima_voz_analista` | Instante do último bloco do microfone gravado com pico ≥ 1000 (int16) | Só durante a gravação |
 | `ultimo_som_saida` | Mesmo, na faixa do cliente | Só durante a gravação |
 
-Programas ignorados no som: `fxsound.exe`, `audiodg.exe`, `explorer.exe`, `gravador_estereo.exe`,
+Programas ignorados no som: `fxsound.exe`, `audiodg.exe`, `explorer.exe`, `gravadorestereo.exe`,
 `python.exe`, `pythonw.exe`, `systemsettings.exe`. Programas filtrados pelo modo:
 chrome → `chrome.exe`; edge → `msedge.exe`; firefox → `firefox.exe`; app → lista configurada;
 detectar sem lista → qualquer programa.

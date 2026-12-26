@@ -1,2 +1,2 @@
-"""Gravador de ligações softphone."""
-VERSAO = "6.0.1"
+"""Gravador de ligações."""
+VERSAO = "7.0.0"

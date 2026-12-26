@@ -1,0 +1,75 @@
+name: Instalador
+
+on:
+  push:
+    branches: [main, v7]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PY_PYTHON: "3.13"
+      PYTHONUTF8: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dependências
+        run: python -m pip install -r src/requirements.txt pyflakes
+
+      - name: Verificação estática e testes
+        shell: cmd
+        run: |
+          python -m pyflakes src/g55 || exit /b 1
+          python testes/teste_logica.py src || exit /b 1
+          python testes/teste_melhorias.py src || exit /b 1
+
+      - name: Teste de interface (temas claro e escuro)
+        shell: cmd
+        run: |
+          python testes/teste_ui.py src capturas_ci/claro claro || exit /b 1
+          python testes/teste_ui.py src capturas_ci/escuro escuro || exit /b 1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas_ci
+
+      - name: WiX
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: Gerar o MSI
+        shell: cmd
+        working-directory: src
+        run: call gerar_instalador.bat < nul
+
+      - name: Instalar, abrir e desinstalar
+        shell: powershell
+        working-directory: src
+        run: ./instalador/testar_instalador.ps1
+
+      - name: SHA-256 do MSI
+        shell: pwsh
+        working-directory: src/dist
+        run: |
+          Get-ChildItem *.msi | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" | Tee-Object SHA256SUMS.txt -Append
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: |
+            src/dist/*.msi
+            src/dist/SHA256SUMS.txt

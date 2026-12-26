@@ -242,9 +242,18 @@ def _definir_formas():
     # campo do ticket com lembrete (contorno âmbar)
     f["campo_alerta"] = lambda: _forma(tc, tc, rc, P["campo"], P["alerta"], 1.5, tamanho="campo")
     # medidores ao vivo dentro do cartão "Gravando"
-    f["med_trilho"] = lambda: _forma(12, 6, 3, P["campo"], base=cor_estado("gravando")[0], tamanho="barra")
-    f["med_barra"] = lambda: _forma(12, 6, 3, cor_estado("gravando")[3], base=cor_estado("gravando")[0],
-                                    tamanho="barra")
+    # botão claro dentro do cartão "gravando" (ações do aviso de som): cantos sobre a cor do cartão
+    f["btn_cartao"] = lambda: _forma(tb, tb, rb, P["botao"], P["botao_borda"], base=cor_estado("gravando")[0],
+                                     tamanho="botao")
+    f["btn_cartao_hover"] = lambda: _forma(tb, tb, rb, P["botao_hover"], P["botao_borda_hover"],
+                                           base=cor_estado("gravando")[0], tamanho="botao")
+    # medidores do painel de diagnóstico (fora do cartão, sobre o fundo neutro)
+    f["med_trilho"] = lambda: _forma(12, 6, 3, P["selecao"], tamanho="barra")
+    f["med_barra"] = lambda: _forma(12, 6, 3, cor_estado("pronto")[3], tamanho="barra")
+    # indicadores do diagnóstico: pílula apagada ou na cor do nível (normal, instável, erro)
+    f["chip_off"] = lambda: _forma(tb, tb, rb, P["fundo"], P["borda"], tamanho="botao")
+    for nivel, estado in (("normal", "pronto"), ("instavel", "salvando"), ("erro", "gravando")):
+        f["chip_" + nivel] = (lambda est=estado: _forma(tb, tb, rb, *cor_estado(est)[:2], tamanho="botao"))
     # opções lado a lado (chips)
     f["seg"] = lambda: _forma(tb, tb, rb, P["botao"], P["botao_borda"], tamanho="botao")
     f["seg_hover"] = lambda: _forma(tb, tb, rb, P["botao_hover"], P["botao_borda_hover"], tamanho="botao")
@@ -308,6 +317,10 @@ def _criar_elementos(s):
     botao("G.Prim.border", "prim", "prim_hover", "prim_hover", "prim_off")
     botao("G.Perigo.border", "perigo", "perigo_hover", "perigo_hover", "prim_off")
     botao("G.Link.border", "link", "link_hover", "link_hover", "link")
+    botao("G.Cartao.border", "btn_cartao", "btn_cartao_hover", "btn_cartao_hover", "btn_cartao")
+    for nivel in ("off", "normal", "instavel", "erro"):
+        s.element_create(f"G.Chip{nivel}.border", "image", i["chip_" + nivel], border=rb, sticky="nswe",
+                         **minimo(rb))
     s.element_create("G.Campo.field", "image", i["campo"], ("disabled", i["campo_off"]), ("focus", i["campo_foco"]),
                      ("active", i["campo_hover"]), border=rc, sticky="nswe", **minimo(rc))
     s.element_create("G.CampoAlerta.field", "image", i["campo_alerta"], ("focus", i["campo_foco"]),
@@ -346,11 +359,16 @@ def _criar_elementos(s):
             (f"{base}.padding", {"sticky": "nswe", "children": [(f"{base}.label", {"sticky": "nswe"})]})]})])
 
     layout_botao("TButton", "G.Btn.border")
-    for st in ("Primario.TButton", "PrimarioGrande.TButton"):
+    for st in ("Primario.TButton", "PrimarioGrande.TButton", "CartaoPrim.TButton"):
         layout_botao(st, "G.Prim.border")
     for st in ("Perigo.TButton", "PerigoGrande.TButton"):
         layout_botao(st, "G.Perigo.border")
     layout_botao("Link.TButton", "G.Link.border")
+    layout_botao("Cartao.TButton", "G.Cartao.border")
+    layout_botao("Acao.TButton", "G.Btn.border")
+    layout_botao("AcaoPrim.TButton", "G.Prim.border")
+    for nivel in ("off", "normal", "instavel", "erro"):
+        layout_botao(f"Chip{nivel}.TLabel", f"G.Chip{nivel}.border", base="Label")
     layout_botao("Campo.TButton", "G.CampoBtn.border")
     layout_botao("Segmento.TRadiobutton", "G.Seg.border", "Radiobutton")
     s.layout("TEntry", [("G.Campo.field", {"sticky": "nswe", "children": [
@@ -405,6 +423,8 @@ def iniciar(root, nome_tema):
         "pequena_negrito": tkfont.Font(root, family=semi, size=base - 1, weight="normal" if WIN else "bold"),
         "titulo": tkfont.Font(root, family=semi, size=base + 3, weight="normal" if WIN else "bold"),
         "cronometro": tkfont.Font(root, family="Segoe UI Light" if WIN else familia, size=base + 20),
+        "cronometro_p": tkfont.Font(root, family="Segoe UI Light" if WIN else familia, size=base + 9),
+        "luz": tkfont.Font(root, family=familia, size=base + 7),
         "ticket": tkfont.Font(root, family=familia, size=base + 4),
         "botao_grande": tkfont.Font(root, family=semi, size=base + 1, weight="normal" if WIN else "bold"),
     }
@@ -466,11 +486,15 @@ def estilo_estado(root, estado):
     s.configure("E.TLabel", background=fundo, foreground=texto, font=root.fontes["titulo"])
     s.configure("EPonto.TLabel", background=fundo, foreground=ponto, font=root.fontes["titulo"])
     s.configure("ECrono.TLabel", background=fundo, foreground=P["texto"], font=root.fontes["cronometro"])
+    s.configure("ECronoP.TLabel", background=fundo, foreground=P["texto"], font=root.fontes["cronometro_p"])
+    s.configure("ETextoP.TLabel", background=fundo, foreground=P["suave"], font=root.fontes["pequena"])
     s.configure("ETexto.TLabel", background=fundo, foreground=P["suave"], font=root.fontes["normal"])
     s.configure("EPequeno.TLabel", background=fundo, foreground=texto, font=root.fontes["pequena"])
     s.configure("EMed.TLabel", background=fundo, foreground=P["suave"], font=root.fontes["pequena"])
     s.configure("EAlerta.TLabel", background=fundo, foreground=P["perigo"], font=root.fontes["negrito"])
-    s.configure("Medidor.Horizontal.TProgressbar", background=fundo, thickness=px(6))
+    s.configure("EAviso.TLabel", background=fundo, foreground=P["alerta"], font=root.fontes["negrito"])
+    for st in ("Cartao.TButton", "CartaoPrim.TButton"):
+        s.configure(st, background=fundo)
     return f"Est{estado}.TFrame"
 
 
@@ -523,6 +547,30 @@ def _configurar_estilos(root):
             s.map(st, foreground=[("disabled", c["desativado"])])
     s.configure("Link.TButton", background=c["barra"], foreground=c["botao_texto"], padding=(px(8), px(3)),
                 font=f["pequena_negrito"] if escuro else f["pequena"])
+    # painel de diagnóstico: indicadores, mensagem e ações compactas
+    for nivel, estado in (("normal", "pronto"), ("instavel", "salvando"), ("erro", "gravando")):
+        s.configure(f"Chip{nivel}.TLabel", background=c["fundo"], foreground=cor_estado(estado)[2],
+                    font=f["pequena_negrito"], padding=(px(10), px(3)), anchor="center")
+    s.configure("Chipoff.TLabel", background=c["fundo"], foreground=c["desativado"], font=f["pequena"],
+                padding=(px(10), px(3)), anchor="center")
+    for nivel, cor in (("normal", "ok"), ("instavel", "alerta"), ("erro", "perigo"), ("off", "suave")):
+        s.configure(f"Diag{nivel}.TLabel", foreground=c[cor], font=f["pequena"])
+    s.configure("Med.TLabel", foreground=c["suave"], font=f["pequena"])
+    s.configure("Dica.TLabel", background=c["texto"], foreground=c["fundo"], font=f["pequena"],
+                padding=(px(8), px(5)))
+    s.configure("AlertaNegrito.TLabel", foreground=c["alerta"], font=f["negrito"])
+    # semáforo do áudio na janela principal: luz apagada ou acesa na cor do nível
+    s.configure("Luzoff.TLabel", foreground=c["borda_forte"], font=f["luz"], padding=(px(1), 0))
+    for nivel, estado in (("normal", "pronto"), ("instavel", "salvando"), ("erro", "gravando")):
+        s.configure(f"Luz{nivel}.TLabel", foreground=cor_estado(estado)[3], font=f["luz"], padding=(px(1), 0))
+    s.configure("Medidor.Horizontal.TProgressbar", background=c["fundo"], thickness=px(6))
+    s.configure("Acao.TButton", foreground=c["botao_texto"], font=f["pequena_negrito"], padding=(px(10), px(4)))
+    s.configure("AcaoPrim.TButton", foreground=c["primario_texto"], font=f["pequena_negrito"],
+                padding=(px(10), px(4)))
+    s.configure("Cartao.TButton", foreground=c["botao_texto"], font=f["pequena_negrito"],
+                padding=(px(10), px(4)))
+    s.configure("CartaoPrim.TButton", foreground=c["primario_texto"], font=f["pequena_negrito"],
+                padding=(px(10), px(4)))
     s.configure("Campo.TButton", background=c["fundo"], foreground=c["texto"], font=f["negrito"],
                 padding=(px(12), px(6)))
 
@@ -576,13 +624,25 @@ def _configurar_estilos(root):
 
 
 # ------------------------------------------------------------- componentes
-def janela(master, titulo, largura, altura, topo=True):
-    """Janela secundária já no tema, centralizada sobre a principal."""
+def janela(master, titulo, largura, altura, topo=None):
+    """Janela secundária já no tema, centralizada sobre a principal.
+
+    Fica sempre acima da janela que a abriu (janela dona), inclusive quando a principal está em
+    "Manter na frente". topo=True: também acima dos outros programas (perguntas que pedem atenção);
+    None: acompanha a principal (na frente dos outros programas só se a principal estiver)."""
     w = tk.Toplevel(master)
     w.withdraw()
     w.title(titulo)
     w.resizable(False, False)
-    if topo:
+    dono = master.winfo_toplevel()
+    try:
+        # com a principal escondida na bandeja, a janela dona esconderia a pergunta junto
+        if dono.winfo_viewable():
+            w.transient(dono)
+        principal_na_frente = bool(int(master._root().attributes("-topmost")))
+    except (tk.TclError, ValueError):
+        principal_na_frente = False
+    if topo or principal_na_frente:
         w.attributes("-topmost", True)
     try:
         if master.winfo_viewable():
@@ -651,8 +711,12 @@ def dica(pai, texto, largura=480, **kw):
 
 
 # ------------------------------------------------------------------ ícones
-def imagem_bandeja(estado):
-    """Ícone perto do relógio: quadrado arredondado cinza-escuro com um ponto na cor do estado."""
+COR_ALERTA_BANDEJA = {"instavel": "#f5b031", "erro": "#ff3b30"}
+
+
+def imagem_bandeja(estado, alerta=None):
+    """Ícone perto do relógio: quadrado arredondado cinza-escuro com um ponto na cor do estado. Com
+    `alerta` ("instavel" ou "erro"), um selo âmbar ou vermelho no canto: o semáforo, com a janela fechada."""
     from PIL import Image, ImageDraw
     t = 256
     img = Image.new("RGBA", (t, t), (0, 0, 0, 0))
@@ -660,4 +724,50 @@ def imagem_bandeja(estado):
     d.rounded_rectangle((8, 8, t - 8, t - 8), radius=64, fill="#2a2a2e")
     m = 76
     d.ellipse((m, m, t - m, t - m), fill=COR_BANDEJA.get(estado, "#a1a1aa"))
+    if alerta in COR_ALERTA_BANDEJA:
+        d.ellipse((140, 0, 256, 116), fill="#ffffff")
+        d.ellipse((152, 12, 244, 104), fill=COR_ALERTA_BANDEJA[alerta])
+        d.rounded_rectangle((190, 30, 206, 72), radius=6, fill="#ffffff")   # "!"
+        d.ellipse((190, 78, 206, 94), fill="#ffffff")
     return img.resize((64, 64), Image.BOX)
+
+
+class DicaFlutuante:
+    """Dica ao parar o mouse sobre um ou mais controles; o texto vem de uma função (sempre atual)."""
+
+    def __init__(self, widgets, texto):
+        self.texto = texto
+        self.janela = None
+        self._agendado = None
+        for w in widgets:
+            w.bind("<Enter>", self._entrar, add="+")
+            w.bind("<Leave>", self._sair, add="+")
+            w.bind("<ButtonPress>", self._sair, add="+")
+        self.w = widgets[0]
+
+    def _entrar(self, evento):
+        self._cancelar()
+        self._agendado = self.w.after(400, lambda: self._mostrar(evento.widget))
+
+    def _mostrar(self, w):
+        texto = self.texto()
+        if not texto:
+            return
+        self.janela = tk.Toplevel(w)
+        self.janela.overrideredirect(True)
+        self.janela.attributes("-topmost", True)
+        ttk.Label(self.janela, text=texto, style="Dica.TLabel", wraplength=px(260), justify="left").pack()
+        x = w.winfo_rootx()
+        y = w.winfo_rooty() + w.winfo_height() + px(4)
+        self.janela.geometry(f"+{x}+{y}")
+
+    def _cancelar(self):
+        if self._agendado:
+            self.w.after_cancel(self._agendado)
+            self._agendado = None
+        if self.janela is not None:
+            self.janela.destroy()
+            self.janela = None
+
+    def _sair(self, _evento=None):
+        self._cancelar()

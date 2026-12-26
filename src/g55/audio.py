@@ -1,4 +1,5 @@
 """Captura, monitor de nível, separação das vozes e gravação do MP3."""
+import collections
 import datetime
 import glob
 import os
@@ -17,7 +18,11 @@ except ImportError:  # permite testar fora do Windows
 
 TAXA_SAIDA = 16000          # suficiente para voz de telefonia
 LIMIAR_SILENCIO = 300       # pico int16 abaixo disso = faixa sem áudio útil
-LIMIAR_VOZ = 1000           # pico int16 a partir do qual consideramos que há fala/som
+LIMIAR_VOZ = 1000           # pico int16 a partir do qual consideramos que há fala/som (microfone)
+# saída (loopback): sinal digital, sem ruído de fundo. Voz de telefone chega baixa (e passa por
+# processadores como o FxSound), então o limiar é bem menor, na mesma faixa da detecção (0,005)
+LIMIAR_SAIDA = 200
+NIVEL_BAIXO = 0.05          # pico máximo em 20 s abaixo disso (cerca de -26 dBFS) = som baixo
 MESES = ("", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho",
          "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
 
@@ -95,7 +100,10 @@ class CanalGravacao:
     O arquivo vai para o disco a cada poucos segundos: se o programa cair, o áudio até ali
     pode ser recuperado. `prefixo` (bytes no mesmo formato) entra no começo: é a pré-gravação."""
 
-    def __init__(self, pa, dispositivo, caminho, prefixo=b""):
+    def __init__(self, pa, dispositivo, caminho, prefixo=b"", limiar=LIMIAR_VOZ):
+        self.nome = dispositivo["name"]
+        self.limiar = limiar
+        self.picos = collections.deque(maxlen=600)  # (instante, pico 0..1) dos últimos 30 s
         self.canais = max(1, int(dispositivo["maxInputChannels"]))
         self.taxa = int(dispositivo["defaultSampleRate"])
         self.fila = queue.Queue()
@@ -123,7 +131,8 @@ class CanalGravacao:
         x = np.frombuffer(dados, dtype=np.int16)
         pico = int(np.abs(x.astype(np.int32)).max()) if x.size else 0
         self.nivel = max(pico / 32768, self.nivel * 0.8)
-        if pico >= LIMIAR_VOZ:
+        self.picos.append((agora, pico / 32768))
+        if pico >= self.limiar:
             self.ultimo_som = agora
         return (None, pyaudio.paContinue)
 
@@ -146,6 +155,11 @@ class CanalGravacao:
         if self.ultimo_bloco is None or time.time() - self.ultimo_bloco > 0.5:
             return 0.0
         return self.nivel
+
+    def pico_recente(self, segundos=20.0):
+        """Maior pico (0..1) dos últimos `segundos`."""
+        desde = time.time() - segundos
+        return max((p for t, p in list(self.picos) if t >= desde), default=0.0)
 
     def iniciar(self):
         self.stream.start_stream()
@@ -223,7 +237,7 @@ class Gravador:
             CanalGravacao(self.pa, mic, os.path.join(self.pasta, f"_bruto_analista{sufixo}.wav"),
                           prefixos["analista"]),
             CanalGravacao(self.pa, loopback, os.path.join(self.pasta, f"_bruto_cliente{sufixo}.wav"),
-                          prefixos["cliente"]),
+                          prefixos["cliente"], limiar=LIMIAR_SAIDA),
         ]
         for c in self.canais:
             c.iniciar()
@@ -250,6 +264,29 @@ class Gravador:
         descricao = f"{self.dispositivos['microfone']} / {self.dispositivos['saida']}"
         self.trocas.append((time.time(), descricao))
         return descricao
+
+    def trocar(self, microfone=None, saida=None):
+        """O analista escolheu outro dispositivo no meio da ligação: fecha a parte atual e continua
+        no escolhido (None = mantém o atual). Se ele não abrir, volta aos que estavam."""
+        atuais = dict(self.dispositivos or {"microfone": "", "saida": ""})
+        novo_mic = atuais["microfone"] if microfone is None else microfone
+        nova_saida = atuais["saida"] if saida is None else saida
+        self._fechar()
+        try:
+            self._abrir(novo_mic, nova_saida)
+        except Exception:
+            self._fechar()
+            self._abrir(atuais["microfone"], atuais["saida"])
+            raise
+        lado = self.dispositivos["microfone"] if microfone is not None else self.dispositivos["saida"]
+        self.trocas.append((time.time(), f"{lado} (escolhido pelo analista)"))
+        return lado
+
+    def pico_recente(self, segundos=20.0):
+        """(microfone, saída): maior pico dos últimos segundos em cada lado."""
+        if len(self.canais) < 2:
+            return 0.0, 0.0
+        return self.canais[0].pico_recente(segundos), self.canais[1].pico_recente(segundos)
 
     def sem_dados(self, segundos=3.0):
         """Faixas que pararam de receber áudio (dispositivo desconectado)."""
@@ -584,9 +621,12 @@ def passa_alta(x, taxa=TAXA_SAIDA, corte=80):
     return (x - media).astype(np.float32)
 
 
-def normalizar(x, taxa=TAXA_SAIDA, alvo=3300.0, ganho_max=4.0, ganho_min=0.5):
+def normalizar(x, taxa=TAXA_SAIDA, alvo=3300.0, ganho_max=10.0, ganho_min=0.5, ruido_max=450.0):
     """Leva a fala da faixa a um volume parecido (cerca de -20 dBFS de RMS na fala), com limite
-    suave para não estourar. Retorna (faixa, ganho_em_dB); ganho 0 se não há fala suficiente."""
+    suave para não estourar. Retorna (faixa, ganho_em_dB); ganho 0 se não há fala suficiente.
+
+    Voz de telefone costuma chegar baixa: o ganho vai até 10x (+20 dB), mas sem levar o ruído de
+    fundo (percentil 20 dos blocos) acima de `ruido_max`, para não trocar voz baixa por chiado."""
     x = np.asarray(x, dtype=np.float32)
     n = taxa // 50
     if x.size < n * 25:
@@ -595,11 +635,13 @@ def normalizar(x, taxa=TAXA_SAIDA, alvo=3300.0, ganho_max=4.0, ganho_min=0.5):
     rms = np.sqrt((blocos.astype(np.float64) ** 2).mean(axis=1))
     # fala = blocos bem acima do ruído de fundo, medidos em relação ao próprio sinal
     # (assim uma voz baixa também é reconhecida e recebe ganho)
-    fala = rms[rms >= max(120.0, 0.3 * float(np.percentile(rms, 95)))]
+    fala = rms[rms >= max(40.0, 0.3 * float(np.percentile(rms, 95)))]
     if fala.size < 25:  # menos de 0,5 s de fala: deixa como está
         return x, 0.0
     nivel = float(np.sqrt((fala ** 2).mean()))
-    ganho = float(np.clip(alvo / max(nivel, 1.0), ganho_min, ganho_max))
+    ruido = float(np.percentile(rms, 20))
+    teto = max(1.0, min(ganho_max, ruido_max / max(ruido, 1.0)))
+    ganho = float(np.clip(alvo / max(nivel, 1.0), ganho_min, teto))
     y = x * ganho
     limite, joelho = 32000.0, 24000.0
     a = np.abs(y)
