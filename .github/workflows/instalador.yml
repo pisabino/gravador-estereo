@@ -34,6 +34,10 @@ jobs:
           python testes/teste_logica.py src || exit /b 1
           python testes/teste_melhorias.py src || exit /b 1
 
+      - name: Resolução da tela (as capturas precisam caber)
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       - name: Teste de interface (temas claro e escuro)
         shell: cmd
         run: |

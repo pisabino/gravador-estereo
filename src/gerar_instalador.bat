@@ -45,3 +45,5 @@ echo Pronto: %SAIDA%
 echo Para testar: testar_instalador.bat
 explorer dist
 pause
+rem o explorer devolve 1 mesmo quando abre
+exit /b 0
