@@ -58,19 +58,6 @@ jobs:
         working-directory: src
         run: call gerar_instalador.bat < nul
 
-      - name: Diagnóstico do registro
-        shell: powershell
-        working-directory: src
-        run: |
-          $m = (Get-ChildItem dist/*.msi).FullName
-          Start-Process msiexec.exe -ArgumentList "/i `"$m`" /qn /l*v `"$env:TEMP\d.log`"" -Wait
-          foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
-            "== $k"
-            Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $n = $_.GetValue('DisplayName'); if ($k -like 'HKCU*' -or $n -like 'Gravador*') { "$($_.PSChildName) | $n | $(($n.ToCharArray() | ForEach-Object { [int]$_ }) -join ',')" } }
-          }
-          Select-String -Path "$env:TEMP\d.log" -Pattern 'ALLUSERS|MSIINSTALLPERUSER|Uninstall\\|ARPSYSTEM|RegisterProduct|Privileged' | Select-Object -First 40 | ForEach-Object Line
-          Start-Process msiexec.exe -ArgumentList "/x `"$m`" /qn" -Wait
-
       - name: Instalar, abrir e desinstalar
         shell: powershell
         working-directory: src

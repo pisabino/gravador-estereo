@@ -25,7 +25,10 @@ function Confere($nome, $ok) {
     else { Write-Host "FALHA  $nome" -ForegroundColor Red; $script:falhas++ }
 }
 function Instalado {
-    Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue |
+    # sessao elevada (como no GitHub Actions): o registro pode ficar em HKLM, mesmo por usuario
+    Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue |
         Get-ItemProperty | Where-Object { $_.DisplayName -eq $nome }
 }
 

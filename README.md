@@ -7,15 +7,15 @@ Aplicativo de bandeja para **Windows 10/11** que grava cada ligação de um soft
 
 ## Telas
 
-Ilustrações de referência (mockups reconstruídos a partir de `docs/INTERFACE.md` e `design-tokens.json`, com dados fictícios). O HTML de origem está em `docs/mockups/telas.html`.
+Capturas do programa no Windows, geradas por `testes/teste_ui.py` com áudio simulado e dados fictícios.
 
-| Principal (gravando, com aviso) | Ajustes | Gravações |
+| Principal (gravando, com erro de áudio) | Ajustes | Gravações |
 |---|---|---|
-| ![Janela principal](capturas/02_principal_gravando_avisos.png) | ![Ajustes](capturas/12_ajustes_disparos.png) | ![Gravações](capturas/09_gravacoes_hoje.png) |
+| ![Janela principal](capturas/claro_principal_gravando_avisos.png) | ![Ajustes](capturas/claro_ajustes_disparos.png) | ![Gravações](capturas/claro_gravacoes_hoje.png) |
 
-| Prazo de guarda (LGPD) | Tema escuro |
-|---|---|
-| ![Ajustes LGPD](capturas/18_ajustes_lgpd.png) | ![Tema escuro](capturas/28_principal_gravando_escuro.png) |
+| Diagnóstico do áudio ao vivo | Prazo de guarda (LGPD) | Tema escuro |
+|---|---|---|
+| ![Diagnóstico](capturas/claro_ajustes_diagnostico_erro.png) | ![Ajustes LGPD](capturas/claro_ajustes_lgpd.png) | ![Tema escuro](capturas/escuro_principal_normal.png) |
 
 ## Instalar
 
